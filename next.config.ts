@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -10,6 +9,16 @@ const nextConfig: NextConfig = {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
+    },
+  },
+  images: {
+    // Fotos subidas desde el panel, servidas por src/app/uploads/[file]/route.ts
+    localPatterns: [{ pathname: "/uploads/**", search: "" }],
+  },
+  experimental: {
+    serverActions: {
+      // Fotos de producto hasta 4 MB + margen del multipart.
+      bodySizeLimit: "5mb",
     },
   },
 };
