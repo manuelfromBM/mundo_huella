@@ -43,3 +43,31 @@ next-env.d.ts
 
 # datos del admin (db + fotos subidas)
 /storage/
+
+# SQLite fuera de /storage (por si DATA_DIR apunta a otra carpeta del repo)
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+db.json.migrado
+
+# logs y caches
+*.log
+logs/
+.eslintcache
+.turbo/
+.cache/
+
+# editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+Thumbs.db
+
+# Claude Code (config local de cada persona)
+.claude/settings.local.json
