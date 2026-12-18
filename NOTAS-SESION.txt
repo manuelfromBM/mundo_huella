@@ -1,0 +1,83 @@
+NOTAS DE LA SESIÓN — Mundo Huella (9 dic 2026)
+================================================
+
+Para retomar en la tarde. Nada de esto está commiteado todavía (todo está en "git status").
+
+
+1. QUÉ SE HIZO
+--------------
+
+a) Colecciones (carruseles en el catálogo)
+   - Admin: /admin/colecciones → crear "Gatos", elegir productos, ordenarlos y ordenar las filas.
+     Se pueden publicar u ocultar.
+   - Catálogo: sin filtros, cada colección es una fila con carrusel y debajo va "Todos los productos".
+     Si alguien filtra o busca, se ocultan los carruseles y queda solo la grilla.
+   - Archivos: src/components/catalog/product-carousel.tsx, src/components/admin/collection-form.tsx,
+     collections-list.tsx, src/app/admin/(panel)/colecciones/
+
+b) Barra de anuncios eliminada
+   - Se quitó la franja de ofertas que estaba sobre el menú y su sección en /admin/ajustes.
+   - Los mensajes siguen guardados en los ajustes (clave "announcements") por si se quiere volver.
+
+c) Sistema de ofertas
+   - Admin: /admin/ofertas → descuento en % (1–90) o monto fijo en $.
+   - Se aplica a toda la tienda, productos, colecciones, categorías, marcas o tipo de mascota.
+   - Se activa o pausa con un clic. Fechas de inicio y término opcionales (hora de Chile).
+   - Vista previa de precios antes/después al editar.
+   - El precio rebajado se ve en tarjetas, ficha, carrito y pedido por WhatsApp.
+   - Si a un producto le tocan varias ofertas, gana la que más descuenta (no se suman).
+   - Las fechas programadas se aplican con unos minutos de margen (caché de la tienda).
+   - Lógica: src/data/offers.ts (applyOffers), aplicada en src/server/queries.ts (getShopProducts).
+
+d) Migración a Neon (Postgres) + Cloudinary
+   - src/server/db.ts: pool de "pg", transacciones y migraciones (tabla schema_migrations).
+     La primera vez crea todas las tablas y carga los productos de ejemplo.
+   - src/server/store.ts: todas las consultas pasadas a Postgres (ahora son async).
+   - src/server/uploads.ts: las fotos se suben a Cloudinary (carpeta mundo-huella/productos,
+     máximo 2000 px). Al cambiar o borrar, se borra la anterior (solo dentro de esa carpeta).
+   - next.config.ts: permite imágenes de res.cloudinary.com.
+   - Eliminado: ruta /uploads/[file] (fotos en disco) y scripts/db-backup.mjs.
+   - Nuevo: scripts/import-sqlite.mjs → copia los datos de storage/mundo-huella.db a Neon.
+   - better-sqlite3 quedó solo como devDependency (para ese script).
+   - README y .env.example actualizados.
+
+
+2. PROBADO
+----------
+   - Build, tipos y lint OK.
+   - Contra un Postgres local de prueba: build completo, más de 30 pruebas del store (crear,
+     editar, rollback de transacciones, slugs únicos en paralelo, cascadas, colecciones,
+     ofertas, ajustes), importación de SQLite (16 productos, 28 formatos, 11 ajustes) y
+     todas las páginas de la tienda y del admin respondiendo 200.
+   - NO probado: subida real de fotos a Cloudinary ni conexión real a Neon (faltan credenciales).
+   - Las pantallas de Colecciones y Ofertas no se probaron haciendo clic: conviene crear una de
+     cada una a mano.
+
+
+3. PENDIENTE (EN ESTE ORDEN)
+----------------------------
+   [ ] Crear .env.local con:
+         DATABASE_URL=...    (Neon → Connect → cadena "pooled", host con -pooler)
+         CLOUDINARY_URL=...  (Cloudinary → API Keys → "API environment variable")
+         ADMIN_PASSWORD=...  (si no, en desarrollo es "admin123")
+   [ ] npm run dev y abrir el sitio → crea las tablas en Neon con datos de ejemplo.
+   [ ] npm run db:import-sqlite -- --yes   → pasa los datos actuales de SQLite a Neon
+       (REEMPLAZA todo lo que haya en Neon).
+   [ ] Probar en el admin: subir una foto a un producto, crear una colección y una oferta.
+   [ ] Revisar el diff y hacer commit.
+   [ ] Vercel: configurar DATABASE_URL, CLOUDINARY_URL, ADMIN_PASSWORD, SESSION_SECRET
+       (mín. 32 caracteres: openssl rand -base64 32) y NEXT_PUBLIC_SITE_URL.
+       DATABASE_URL se necesita también durante el build.
+   [ ] Después de importar y verificar, se puede borrar la carpeta storage/ (SQLite antigua).
+
+
+4. OJO
+------
+   - .env.example tiene ADMIN_PASSWORD=hola (ese cambio no lo hice yo; ya estaba al empezar).
+     Antes de producción, usar una contraseña fuerte.
+   - Respaldo de la base SQLite antes de los cambios: estaba en la carpeta temporal de la sesión
+     (puede haberse borrado). La original sigue en storage/mundo-huella.db con todos tus datos
+     (solo se le agregaron las tablas vacías de colecciones y ofertas).
+   - Este archivo (NOTAS-SESION.txt) no está en .gitignore: si haces "git add .", se va al commit.
+   - Para cambiar el esquema de la base: agregar una migración NUEVA al final del arreglo
+     "migrations" en src/server/db.ts. Nunca editar una existente.

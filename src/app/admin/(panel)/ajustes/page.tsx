@@ -4,7 +4,7 @@ import { SettingsForm } from "@/components/admin/settings-form";
 export const metadata = { title: "Ajustes de la tienda" };
 
 export default async function SettingsPage() {
-  const settings = readSettings();
+  const settings = await readSettings();
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <header>

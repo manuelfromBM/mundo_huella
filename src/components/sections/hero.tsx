@@ -20,7 +20,7 @@ export async function Hero() {
             Todo lo que tu <span className="text-brand">regalón</span> necesita, a un mensaje de distancia
           </h1>
           <p className="max-w-lg text-lg text-ink-soft">
-            Alimento, snacks y accesorios para perros y gatos. Arma tu carrito, envíalo por WhatsApp y recíbelo en casa
+            Alimento, snacks y accesorios para perros y gatos. Pídelo por WhatsApp y recíbelo en casa
             o retíralo en tienda.
           </p>
           <div className="flex flex-col gap-3 sm:flex-row">

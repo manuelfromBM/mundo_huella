@@ -7,7 +7,7 @@ export const metadata = { title: "Editar producto" };
 
 export default async function EditProductPage(props: PageProps<"/admin/productos/[id]">) {
   const { id } = await props.params;
-  const product = getProductById(id);
+  const product = await getProductById(id);
   if (!product) notFound();
 
   return (

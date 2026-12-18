@@ -2,7 +2,7 @@ import type { Product } from "@/data/catalog";
 import type { Settings } from "@/data/settings";
 
 /**
- * Datos iniciales: se cargan solo al crear la base SQLite por primera vez (migración v1).
+ * Datos iniciales: se cargan solo al crear la base por primera vez (migración v1 de src/server/db.ts).
  * Desde el panel /admin la clienta los reemplaza por los reales.
  */
 export const seedProducts: Product[] = [
@@ -312,7 +312,7 @@ export const seedSettings: Settings = {
   announcements: [
     "🚚 Despacho gratis en Melipilla urbano sobre $35.000",
     "⚡ Pedidos antes de las 14:00 llegan el mismo día",
-    "💬 Arma tu carrito y envíalo por WhatsApp",
+    "💬 Pide fácil y rápido por WhatsApp",
   ],
   freeShippingFrom: 35000,
   pickup: { name: "Retiro en tienda", eta: "Listo en 1 hora hábil" },

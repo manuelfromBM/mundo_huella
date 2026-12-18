@@ -95,7 +95,11 @@ async function ProductDetails({ params }: { params: PageProps<"/producto/[slug]"
           <div className="flex flex-wrap gap-2 text-xs font-bold">
             <span className="rounded-full bg-white px-3 py-1 ring-1 ring-line">{species?.emoji} {species?.name}</span>
             <span className="rounded-full bg-white px-3 py-1 ring-1 ring-line">{stage?.name}</span>
-            {product.badge && <span className="rounded-full bg-sun px-3 py-1">{product.badge}</span>}
+            {product.offer ? (
+              <span className="rounded-full bg-rose px-3 py-1 text-white">🏷️ {product.offer.name} {product.offer.label}</span>
+            ) : (
+              product.badge && <span className="rounded-full bg-sun px-3 py-1">{product.badge}</span>
+            )}
           </div>
           <div>
             <p className="text-sm font-bold tracking-widest text-ink-soft uppercase">{product.brand}</p>

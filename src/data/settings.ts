@@ -3,7 +3,7 @@ export const site = {
   name: "Mundo Huella",
   tagline: "Alimento y cariño para tu mascota, directo a tu puerta en Melipilla",
   description:
-    "Tienda de alimento para perros y gatos en Melipilla. Arma tu carrito, envíalo por WhatsApp y recibe tu pedido en casa o retíralo en tienda.",
+    "Tienda de alimento para perros y gatos en Melipilla. Pide por WhatsApp y recibe tu pedido en casa o retíralo en tienda.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://mundohuella.cl",
   city: "Melipilla",
   region: "Región Metropolitana",

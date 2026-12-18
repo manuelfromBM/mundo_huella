@@ -7,11 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:backup": "node --env-file-if-exists=.env.local scripts/db-backup.mjs"
+    "db:import-sqlite": "node --env-file-if-exists=.env.local scripts/import-sqlite.mjs"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
+    "cloudinary": "^2.11.0",
     "next": "16.4.6",
+    "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
@@ -19,10 +20,11 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "better-sqlite3": "^13.2.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",

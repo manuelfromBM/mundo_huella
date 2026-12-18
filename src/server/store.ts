@@ -1,11 +1,12 @@
 import "server-only";
-import type { Badge, CategoryId, Product, Species, Stage, Tone, Variant } from "@/data/catalog";
+import type { Badge, CategoryId, Collection, Product, Species, Stage, Tone, Variant } from "@/data/catalog";
+import type { Offer, OfferKind, OfferScope } from "@/data/offers";
 import type { Settings } from "@/data/settings";
 import { seedSettings } from "@/data/seed";
-import { getDb, insertProducts, writeSettingsRows } from "@/server/db";
+import { getDb, insertProducts, insertVariants, transaction, writeSettingsRows, type Queryable } from "@/server/db";
 
 /**
- * Acceso a datos sobre SQLite. Es la única capa que conoce SQL:
+ * Acceso a datos sobre Postgres (Neon). Es la única capa que conoce SQL:
  * las páginas y Server Actions trabajan con los tipos Product / Settings.
  */
 
@@ -18,10 +19,10 @@ type ProductRow = {
   stage: Stage;
   category: CategoryId;
   description: string;
-  highlights: string;
+  highlights: string[];
   badge: Badge | null;
-  featured: 0 | 1;
-  active: 0 | 1;
+  featured: boolean;
+  active: boolean;
   image: string | null;
   emoji: string;
   tone: Tone;
@@ -46,10 +47,10 @@ const toProduct = (r: ProductRow, variants: Variant[]): Product => ({
   stage: r.stage,
   category: r.category,
   description: r.description,
-  highlights: JSON.parse(r.highlights) as string[],
+  highlights: r.highlights,
   ...(r.badge && { badge: r.badge }),
-  featured: r.featured === 1,
-  active: r.active === 1,
+  featured: r.featured,
+  active: r.active,
   ...(r.image && { image: r.image }),
   emoji: r.emoji,
   tone: r.tone,
@@ -58,103 +59,283 @@ const toProduct = (r: ProductRow, variants: Variant[]): Product => ({
 
 /* ───────────── Productos ───────────── */
 
-export function listProducts(): Product[] {
-  const db = getDb();
-  const rows = db.prepare("SELECT * FROM products ORDER BY position, created_at").all() as ProductRow[];
-  const variants = db.prepare("SELECT * FROM variants ORDER BY product_id, position").all() as VariantRow[];
+export async function listProducts(): Promise<Product[]> {
+  const db = await getDb();
+  const [products, variants] = await Promise.all([
+    db.query<ProductRow>("SELECT * FROM products ORDER BY position, created_at"),
+    db.query<VariantRow>("SELECT * FROM variants ORDER BY product_id, position"),
+  ]);
 
   const byProduct = new Map<string, Variant[]>();
-  for (const v of variants) {
+  for (const v of variants.rows) {
     const list = byProduct.get(v.product_id) ?? [];
     list.push(toVariant(v));
     byProduct.set(v.product_id, list);
   }
-  return rows.map((r) => toProduct(r, byProduct.get(r.id) ?? []));
+  return products.rows.map((r) => toProduct(r, byProduct.get(r.id) ?? []));
 }
 
-export function getProductById(id: string): Product | undefined {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM products WHERE id = ?").get(id) as ProductRow | undefined;
-  if (!row) return undefined;
-  const variants = db.prepare("SELECT * FROM variants WHERE product_id = ? ORDER BY position").all(id) as VariantRow[];
-  return toProduct(row, variants.map(toVariant));
+export async function getProductById(id: string): Promise<Product | undefined> {
+  const db = await getDb();
+  const [product, variants] = await Promise.all([
+    db.query<ProductRow>("SELECT * FROM products WHERE id = $1", [id]),
+    db.query<VariantRow>("SELECT * FROM variants WHERE product_id = $1 ORDER BY position", [id]),
+  ]);
+  const row = product.rows[0];
+  return row && toProduct(row, variants.rows.map(toVariant));
 }
 
 /** Slug libre: agrega -2, -3… si ya existe. */
-function uniqueSlug(base: string, exceptId?: string) {
-  const taken = getDb().prepare("SELECT 1 FROM products WHERE slug = ? AND id IS NOT ?");
+async function uniqueSlug(db: Queryable, base: string, exceptId?: string) {
   const root = base || "producto";
+  const { rows } = await db.query<{ slug: string }>(
+    "SELECT slug FROM products WHERE (slug = $1 OR slug LIKE $2) AND id IS DISTINCT FROM $3",
+    [root, `${root}-%`, exceptId ?? null],
+  );
+  const taken = new Set(rows.map((r) => r.slug));
   let slug = root;
-  for (let i = 2; taken.get(slug, exceptId ?? null); i++) slug = `${root}-${i}`;
+  for (let i = 2; taken.has(slug); i++) slug = `${root}-${i}`;
   return slug;
 }
 
 /** Crea el producto al inicio del listado. El slug se calcula dentro de la misma transacción. */
-export function createProduct(product: Omit<Product, "slug">, baseSlug: string): Product {
-  const db = getDb();
-  return db
-    .transaction(() => {
-      const { min } = db.prepare("SELECT COALESCE(MIN(position), 0) AS min FROM products").get() as { min: number };
-      const created = { ...product, slug: uniqueSlug(baseSlug) };
-      insertProducts(db, [created], min - 1);
-      return created;
-    })
-    .immediate();
+export async function createProduct(product: Omit<Product, "slug">, baseSlug: string): Promise<Product> {
+  return transaction(async (db) => {
+    // Serializa altas simultáneas: evita dos productos con el mismo slug o posición.
+    await db.query("LOCK TABLE products IN SHARE ROW EXCLUSIVE MODE");
+    const { rows } = await db.query<{ min: number }>("SELECT COALESCE(MIN(position), 0)::int AS min FROM products");
+    const created = { ...product, slug: await uniqueSlug(db, baseSlug) };
+    await insertProducts(db, [created], rows[0].min - 1);
+    return created;
+  });
 }
 
-/** Actualiza datos y reemplaza los formatos (los ids existentes se conservan: los carritos los usan). */
-export function updateProduct(product: Product) {
-  const db = getDb();
-  db.transaction(() => {
-    const { changes } = db
-      .prepare(
-        `UPDATE products SET name=@name, brand=@brand, species=@species, stage=@stage, category=@category,
-           description=@description, highlights=@highlights, badge=@badge, featured=@featured, active=@active,
-           image=@image, emoji=@emoji, tone=@tone, updated_at=datetime('now')
-         WHERE id=@id`,
-      )
-      .run({
-        ...product,
-        highlights: JSON.stringify(product.highlights),
-        badge: product.badge ?? null,
-        featured: product.featured ? 1 : 0,
-        active: product.active ? 1 : 0,
-        image: product.image ?? null,
-      });
-    if (changes === 0) throw new Error("PRODUCT_NOT_FOUND");
-
-    db.prepare("DELETE FROM variants WHERE product_id = ?").run(product.id);
-    const insert = db.prepare(
-      "INSERT INTO variants (id, product_id, label, price, compare_at, stock, position) VALUES (?, ?, ?, ?, ?, ?, ?)",
+/** Actualiza datos y reemplaza los formatos (los ids existentes se conservan). */
+export async function updateProduct(product: Product) {
+  await transaction(async (db) => {
+    const { rowCount } = await db.query(
+      `UPDATE products SET name=$2, brand=$3, species=$4, stage=$5, category=$6, description=$7, highlights=$8,
+         badge=$9, featured=$10, active=$11, image=$12, emoji=$13, tone=$14, updated_at=now()
+       WHERE id=$1`,
+      [
+        product.id,
+        product.name,
+        product.brand,
+        product.species,
+        product.stage,
+        product.category,
+        product.description,
+        JSON.stringify(product.highlights),
+        product.badge ?? null,
+        !!product.featured,
+        product.active,
+        product.image ?? null,
+        product.emoji,
+        product.tone,
+      ],
     );
-    product.variants.forEach((v, i) => insert.run(v.id, product.id, v.label, v.price, v.compareAt ?? null, v.stock, i));
-  })();
+    if (rowCount === 0) throw new Error("PRODUCT_NOT_FOUND");
+
+    await db.query("DELETE FROM variants WHERE product_id = $1", [product.id]);
+    await insertVariants(db, product.id, product.variants);
+  });
 }
 
-/** Elimina el producto (y sus formatos, por ON DELETE CASCADE). Devuelve la foto para borrarla del disco. */
-export function deleteProduct(id: string): string | undefined {
-  const row = getDb().prepare("DELETE FROM products WHERE id = ? RETURNING image").get(id) as { image: string | null } | undefined;
-  return row?.image ?? undefined;
+/** Elimina el producto (y sus formatos, por ON DELETE CASCADE). Devuelve la foto para borrarla. */
+export async function deleteProduct(id: string): Promise<string | undefined> {
+  const { rows } = await (await getDb()).query<{ image: string | null }>("DELETE FROM products WHERE id = $1 RETURNING image", [id]);
+  return rows[0]?.image ?? undefined;
 }
 
-export function toggleProductActive(id: string) {
-  getDb().prepare("UPDATE products SET active = 1 - active, updated_at = datetime('now') WHERE id = ?").run(id);
+export async function toggleProductActive(id: string) {
+  await (await getDb()).query("UPDATE products SET active = NOT active, updated_at = now() WHERE id = $1", [id]);
 }
 
-export function setVariantStock(variantId: string, stock: number) {
-  return getDb().prepare("UPDATE variants SET stock = ? WHERE id = ?").run(stock, variantId).changes > 0;
+export async function setVariantStock(variantId: string, stock: number) {
+  const { rowCount } = await (await getDb()).query("UPDATE variants SET stock = $1 WHERE id = $2", [stock, variantId]);
+  return (rowCount ?? 0) > 0;
+}
+
+/* ───────────── Colecciones ───────────── */
+
+type CollectionRow = { id: string; name: string; emoji: string; active: boolean };
+
+export async function listCollections(): Promise<Collection[]> {
+  const db = await getDb();
+  const [collections, links] = await Promise.all([
+    db.query<CollectionRow>("SELECT id, name, emoji, active FROM collections ORDER BY position, created_at"),
+    db.query<{ collection_id: string; product_id: string }>(
+      "SELECT collection_id, product_id FROM collection_products ORDER BY collection_id, position",
+    ),
+  ]);
+  const byCollection = new Map<string, string[]>();
+  for (const l of links.rows) {
+    const list = byCollection.get(l.collection_id) ?? [];
+    list.push(l.product_id);
+    byCollection.set(l.collection_id, list);
+  }
+  return collections.rows.map((r) => ({ ...r, productIds: byCollection.get(r.id) ?? [] }));
+}
+
+export async function getCollectionById(id: string): Promise<Collection | undefined> {
+  return (await listCollections()).find((c) => c.id === id);
+}
+
+async function writeCollectionProducts(db: Queryable, collectionId: string, productIds: string[]) {
+  await db.query("DELETE FROM collection_products WHERE collection_id = $1", [collectionId]);
+  // INSERT…SELECT con unnest: un solo viaje a la base, conserva el orden e ignora
+  // ids de productos que ya no existen (borrados mientras se editaba).
+  await db.query(
+    `INSERT INTO collection_products (collection_id, product_id, position)
+     SELECT $1, p.id, t.ord - 1
+     FROM unnest($2::text[]) WITH ORDINALITY AS t(id, ord)
+     JOIN products p ON p.id = t.id
+     ON CONFLICT DO NOTHING`,
+    [collectionId, productIds],
+  );
+}
+
+/** Crea la colección al final del catálogo. */
+export async function createCollection(collection: Collection) {
+  await transaction(async (db) => {
+    await db.query("LOCK TABLE collections IN SHARE ROW EXCLUSIVE MODE");
+    const { rows } = await db.query<{ max: number }>("SELECT COALESCE(MAX(position), -1)::int AS max FROM collections");
+    await db.query("INSERT INTO collections (id, name, emoji, active, position) VALUES ($1, $2, $3, $4, $5)", [
+      collection.id,
+      collection.name,
+      collection.emoji,
+      collection.active,
+      rows[0].max + 1,
+    ]);
+    await writeCollectionProducts(db, collection.id, collection.productIds);
+  });
+}
+
+export async function updateCollection(collection: Collection) {
+  await transaction(async (db) => {
+    const { rowCount } = await db.query("UPDATE collections SET name = $2, emoji = $3, active = $4, updated_at = now() WHERE id = $1", [
+      collection.id,
+      collection.name,
+      collection.emoji,
+      collection.active,
+    ]);
+    if (rowCount === 0) throw new Error("COLLECTION_NOT_FOUND");
+    await writeCollectionProducts(db, collection.id, collection.productIds);
+  });
+}
+
+export async function deleteCollection(id: string) {
+  await (await getDb()).query("DELETE FROM collections WHERE id = $1", [id]);
+}
+
+export async function toggleCollectionActive(id: string) {
+  await (await getDb()).query("UPDATE collections SET active = NOT active, updated_at = now() WHERE id = $1", [id]);
+}
+
+/** Sube (-1) o baja (+1) una colección en el orden del catálogo. */
+export async function moveCollection(id: string, direction: -1 | 1) {
+  await transaction(async (db) => {
+    await db.query("LOCK TABLE collections IN SHARE ROW EXCLUSIVE MODE");
+    const { rows } = await db.query<{ id: string }>("SELECT id FROM collections ORDER BY position, created_at");
+    const ids = rows.map((r) => r.id);
+    const from = ids.indexOf(id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    await db.query(
+      `UPDATE collections c SET position = t.ord - 1
+       FROM unnest($1::text[]) WITH ORDINALITY AS t(id, ord)
+       WHERE c.id = t.id`,
+      [ids],
+    );
+  });
+}
+
+/* ───────────── Ofertas ───────────── */
+
+type OfferRow = {
+  id: string;
+  name: string;
+  kind: OfferKind;
+  value: number;
+  scope: OfferScope;
+  targets: string[];
+  active: boolean;
+  starts_on: string | null;
+  ends_on: string | null;
+};
+
+// Las fechas se leen como texto YYYY-MM-DD: así no se corren por zona horaria.
+const OFFER_COLUMNS = "id, name, kind, value, scope, targets, active, starts_on::text AS starts_on, ends_on::text AS ends_on";
+
+const toOffer = (r: OfferRow): Offer => ({
+  id: r.id,
+  name: r.name,
+  kind: r.kind,
+  value: r.value,
+  scope: r.scope,
+  targets: r.targets,
+  active: r.active,
+  ...(r.starts_on && { startsOn: r.starts_on }),
+  ...(r.ends_on && { endsOn: r.ends_on }),
+});
+
+const offerParams = (o: Offer) => [
+  o.id,
+  o.name,
+  o.kind,
+  o.value,
+  o.scope,
+  JSON.stringify(o.targets),
+  o.active,
+  o.startsOn ?? null,
+  o.endsOn ?? null,
+];
+
+export async function listOffers(): Promise<Offer[]> {
+  const { rows } = await (await getDb()).query<OfferRow>(`SELECT ${OFFER_COLUMNS} FROM offers ORDER BY created_at DESC`);
+  return rows.map(toOffer);
+}
+
+export async function getOfferById(id: string): Promise<Offer | undefined> {
+  const { rows } = await (await getDb()).query<OfferRow>(`SELECT ${OFFER_COLUMNS} FROM offers WHERE id = $1`, [id]);
+  return rows[0] && toOffer(rows[0]);
+}
+
+export async function createOffer(offer: Offer) {
+  await (await getDb()).query(
+    `INSERT INTO offers (id, name, kind, value, scope, targets, active, starts_on, ends_on)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    offerParams(offer),
+  );
+}
+
+export async function updateOffer(offer: Offer) {
+  const { rowCount } = await (await getDb()).query(
+    `UPDATE offers SET name=$2, kind=$3, value=$4, scope=$5, targets=$6, active=$7, starts_on=$8, ends_on=$9, updated_at=now()
+     WHERE id=$1`,
+    offerParams(offer),
+  );
+  if (rowCount === 0) throw new Error("OFFER_NOT_FOUND");
+}
+
+export async function deleteOffer(id: string) {
+  await (await getDb()).query("DELETE FROM offers WHERE id = $1", [id]);
+}
+
+export async function toggleOfferActive(id: string) {
+  await (await getDb()).query("UPDATE offers SET active = NOT active, updated_at = now() WHERE id = $1", [id]);
 }
 
 /* ───────────── Ajustes ───────────── */
 
-export function readSettings(): Settings {
-  const rows = getDb().prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
-  const stored = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
+export async function readSettings(): Promise<Settings> {
+  const { rows } = await (await getDb()).query<{ key: string; value: unknown }>("SELECT key, value FROM settings");
+  const stored = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   // Mezcla con los valores por defecto para tolerar campos nuevos.
   return { ...seedSettings, ...stored } as Settings;
 }
 
-export function saveSettings(settings: Settings) {
-  const db = getDb();
-  db.transaction(() => writeSettingsRows(db, settings))();
+export async function saveSettings(settings: Settings) {
+  await transaction((db) => writeSettingsRows(db, settings));
 }

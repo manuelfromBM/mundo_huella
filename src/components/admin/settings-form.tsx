@@ -33,7 +33,8 @@ export function SettingsForm({ settings }: { settings: Settings }) {
     bank: settings.bank,
   });
   const [hours, setHours] = useState(withKeys(settings.hours));
-  const [announcements, setAnnouncements] = useState(withKeys(settings.announcements.map((text) => ({ text }))));
+  // La barra de anuncios ya no se muestra en la tienda; se conservan los mensajes guardados.
+  const [announcements] = useState(withKeys(settings.announcements.map((text) => ({ text }))));
   const [zones, setZones] = useState<Keyed<ZoneRow>[]>(withKeys(settings.shippingZones.map((z) => ({ ...z, price: String(z.price) }))));
 
   const set = <K extends keyof typeof s>(key: K, value: (typeof s)[K]) => setS((prev) => ({ ...prev, [key]: value }));
@@ -62,7 +63,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
     >
       <FormMessage state={state} />
 
-      <SectionCard title="Contacto" description="El WhatsApp es donde llegan los pedidos del carrito.">
+      <SectionCard title="Contacto" description="El WhatsApp es donde llegan los pedidos de la tienda.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="WhatsApp de pedidos *" error={err.whatsapp} hint="Con código de país, ej. 56912345678">
             <input className="input" inputMode="tel" value={s.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
@@ -98,19 +99,6 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         </div>
         {err.hours && <p className="text-xs font-semibold text-rose">{err.hours}</p>}
         <AddButton disabled={hours.length >= 7} onClick={() => setHours((hs) => [...hs, { key: k(), days: "", time: "" }])}>+ Agregar horario</AddButton>
-      </SectionCard>
-
-      <SectionCard title="Barra de anuncios" description="Los mensajes de la franja superior del sitio (máximo 3). Úsala para promociones.">
-        <div className="space-y-3">
-          {announcements.map((a, i) => (
-            <div key={a.key} className="grid grid-cols-[1fr_auto] gap-3">
-              <input className="input" maxLength={90} placeholder="🎉 -15% en snacks esta semana" value={a.text} onChange={(e) => setAnnouncements((as) => as.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)))} />
-              <RemoveButton onClick={() => setAnnouncements((as) => as.filter((x) => x.key !== a.key))} label={`Quitar mensaje ${i + 1}`} />
-            </div>
-          ))}
-        </div>
-        {err.announcements && <p className="text-xs font-semibold text-rose">{err.announcements}</p>}
-        <AddButton disabled={announcements.length >= 3} onClick={() => setAnnouncements((as) => [...as, { key: k(), text: "" }])}>+ Agregar mensaje</AddButton>
       </SectionCard>
 
       <SectionCard title="Despacho y retiro">

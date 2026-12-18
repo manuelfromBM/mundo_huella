@@ -1,16 +1,15 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import type { Product } from "@/data/catalog";
 import type { Settings } from "@/data/settings";
 
-type Catalog = { products: Product[]; settings: Settings };
+type Catalog = { settings: Settings };
 
 const Ctx = createContext<Catalog | null>(null);
 
-/** Entrega a los componentes cliente (carrito, checkout) el catálogo y los ajustes leídos en el servidor. */
-export function CatalogProvider({ products, settings, children }: Catalog & { children: ReactNode }) {
-  return <Ctx.Provider value={{ products, settings }}>{children}</Ctx.Provider>;
+/** Entrega a los componentes cliente los ajustes del negocio leídos en el servidor. */
+export function CatalogProvider({ settings, children }: Catalog & { children: ReactNode }) {
+  return <Ctx.Provider value={{ settings }}>{children}</Ctx.Provider>;
 }
 
 export function useCatalog() {

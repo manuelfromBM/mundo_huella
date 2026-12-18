@@ -36,17 +36,30 @@ export type Product = {
   highlights: string[];
   variants: Variant[];
   badge?: Badge;
+  /** Oferta del panel aplicada en la tienda (la calcula applyOffers, no se guarda en el producto). */
+  offer?: { id: string; name: string; label: string };
   featured?: boolean;
   /** Si es false, no aparece en la tienda. */
   active: boolean;
-  /** Ruta de la foto subida desde el panel (ej. /uploads/abc.webp). */
+  /** URL de la foto subida desde el panel (Cloudinary). */
   image?: string;
   /** Placeholder visual cuando no hay foto. */
   emoji: string;
   tone: Tone;
 };
 
-export const categories: { id: CategoryId; name: string; emoji: string; blurb: string }[] = [
+/** Fila del catálogo armada a mano desde el panel (ej. "Todo para gatos"). */
+export type Collection = {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Si es false, no aparece en la tienda. */
+  active: boolean;
+  /** Productos en el orden en que se muestran. */
+  productIds: string[];
+};
+
+export const categories:{ id: CategoryId; name: string; emoji: string; blurb: string }[] = [
   { id: "alimento-seco", name: "Alimento seco", emoji: "🥣", blurb: "Sacos de 1 a 20 kg" },
   { id: "alimento-humedo", name: "Alimento húmedo", emoji: "🥫", blurb: "Latas y sobres" },
   { id: "snacks", name: "Snacks y premios", emoji: "🦴", blurb: "Para entrenar y regalonear" },

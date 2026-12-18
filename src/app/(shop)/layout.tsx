@@ -1,15 +1,12 @@
 import { site } from "@/data/settings";
-import { getSettings, getShopProducts } from "@/server/queries";
+import { getSettings } from "@/server/queries";
 import { CatalogProvider } from "@/components/catalog-provider";
-import { UIProvider } from "@/components/ui-state";
-import { AnnouncementBar } from "@/components/announcement-bar";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
-import { CartDrawer } from "@/components/cart/cart-drawer";
 import { FloatingActions } from "@/components/floating-actions";
 
 export default async function ShopLayout({ children }: LayoutProps<"/">) {
-  const [products, settings] = await Promise.all([getShopProducts(), getSettings()]);
+  const settings = await getSettings();
 
   /** Datos estructurados para Google (negocio local). */
   const jsonLd = {
@@ -25,16 +22,12 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
   };
 
   return (
-    <CatalogProvider products={products} settings={settings}>
-      <UIProvider>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-        <AnnouncementBar messages={settings.announcements} />
-        <Header />
-        <main className="flex-1">{children}</main>
-        <Footer settings={settings} />
-        <CartDrawer />
-        <FloatingActions />
-      </UIProvider>
+    <CatalogProvider settings={settings}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <Header />
+      <main className="flex-1">{children}</main>
+      <Footer settings={settings} />
+      <FloatingActions />
     </CatalogProvider>
   );
 }

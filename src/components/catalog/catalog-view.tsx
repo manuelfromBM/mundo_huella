@@ -3,6 +3,9 @@
 import { useMemo, useState } from "react";
 import { brandsOf, categories, minPrice, speciesList, stages, type CategoryId, type Product, type Species, type Stage } from "@/data/catalog";
 import { ProductCard } from "@/components/product/product-card";
+import { ProductCarousel } from "@/components/catalog/product-carousel";
+
+export type CatalogCollection = { id: string; name: string; emoji: string; products: Product[] };
 
 type Sort = "relevancia" | "precio-asc" | "precio-desc";
 
@@ -14,7 +17,15 @@ export type CatalogFilters = {
   q?: string;
 };
 
-export function CatalogView({ initial, products }: { initial: CatalogFilters; products: Product[] }) {
+export function CatalogView({
+  initial,
+  products,
+  collections = [],
+}: {
+  initial: CatalogFilters;
+  products: Product[];
+  collections?: CatalogCollection[];
+}) {
   const brands = useMemo(() => brandsOf(products), [products]);
   const [f, setF] = useState<CatalogFilters>(initial);
   const [sort, setSort] = useState<Sort>("relevancia");
@@ -101,7 +112,17 @@ export function CatalogView({ initial, products }: { initial: CatalogFilters; pr
         )}
       </aside>
 
-      <div>
+      <div className="min-w-0">
+        {/* Sin filtros ni búsqueda: las colecciones del panel como carruseles, y después todo el catálogo. */}
+        {activeCount === 0 && collections.length > 0 && (
+          <div className="mb-12 space-y-10">
+            {collections.map((c) => (
+              <ProductCarousel key={c.id} title={c.name} emoji={c.emoji} products={c.products} />
+            ))}
+            <h2 className="border-t border-line pt-10 font-display text-2xl font-semibold">Todos los productos</h2>
+          </div>
+        )}
+
         <div className="mb-6 flex items-center justify-between gap-4">
           <p className="text-sm text-ink-soft">
             <strong className="text-ink">{results.length}</strong> productos

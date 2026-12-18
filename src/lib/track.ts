@@ -5,11 +5,6 @@
  */
 type EventName =
   | "view_item"
-  | "add_to_cart"
-  | "remove_from_cart"
-  | "view_cart"
-  | "begin_checkout"
-  | "whatsapp_checkout"
   | "whatsapp_contact";
 
 declare global {

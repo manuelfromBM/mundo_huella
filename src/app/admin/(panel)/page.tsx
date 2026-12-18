@@ -8,7 +8,7 @@ export const metadata = { title: "Resumen" };
 const LOW_STOCK = 5;
 
 export default async function AdminHome() {
-  const products = listProducts();
+  const products = await listProducts();
   const active = products.filter((p) => p.active);
   const variants = active.flatMap((p) => p.variants.map((v) => ({ product: p, variant: v })));
   const outOfStock = variants.filter((v) => v.variant.stock === 0);

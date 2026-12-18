@@ -3,7 +3,7 @@ import { site } from "@/data/settings";
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/carrito"] },
+    rules: { userAgent: "*", allow: "/", disallow: ["/admin"] },
     sitemap: `${site.url}/sitemap.xml`,
   };
 }

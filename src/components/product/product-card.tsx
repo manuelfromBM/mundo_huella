@@ -2,7 +2,6 @@ import Link from "next/link";
 import { minPrice, type Product } from "@/data/catalog";
 import { discountPercent, formatCLP } from "@/lib/format";
 import { ProductVisual } from "@/components/product/product-visual";
-import { QuickAdd } from "@/components/product/quick-add";
 
 const badgeStyles: Record<NonNullable<Product["badge"]>, string> = {
   "Más vendido": "bg-sun text-ink",
@@ -37,7 +36,12 @@ export function ProductCard({ product }: { product: Product }) {
             {product.variants.length > 1 && <span className="block text-[11px] text-ink-soft">Desde</span>}
             <span className="text-lg font-extrabold text-ink">{formatCLP(from)}</span>
           </div>
-          <QuickAdd product={product} />
+          <Link
+            href={`/producto/${product.slug}`}
+            className="rounded-full bg-ink/5 px-4 py-2 text-xs font-bold text-ink transition hover:bg-ink hover:text-white"
+          >
+            Ver producto
+          </Link>
         </div>
       </div>
     </article>

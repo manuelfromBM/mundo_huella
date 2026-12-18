@@ -1,7 +1,7 @@
 const steps = [
   { n: "1", icon: "🔎", title: "Explora y elige", text: "Filtra por mascota, edad y marca. Elige el formato que necesitas." },
-  { n: "2", icon: "🛒", title: "Arma tu carrito", text: "Agrega todo lo que quieras y elige despacho o retiro en tienda." },
-  { n: "3", icon: "💬", title: "Envíalo por WhatsApp", text: "Te llega el pedido listo. Confirmamos stock, pagas y ¡listo!" },
+  { n: "2", icon: "💬", title: "Pídelo por WhatsApp", text: "Desde la ficha del producto nos escribes con el formato y la cantidad." },
+  { n: "3", icon: "🚚", title: "Recíbelo o retíralo", text: "Confirmamos stock, pagas y te lo llevamos o lo retiras en tienda." },
 ];
 
 export function HowToBuy() {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CatalogView, type CatalogFilters } from "@/components/catalog/catalog-view";
 import { brandsOf, categories, speciesList, stages } from "@/data/catalog";
-import { getShopProducts } from "@/server/queries";
+import { getShopCollections, getShopProducts } from "@/server/queries";
 
 export const metadata: Metadata = {
   title: "Productos",
@@ -28,7 +28,7 @@ export default function CatalogoPage(props: PageProps<"/catalogo">) {
 }
 
 async function Catalog({ searchParams }: { searchParams: PageProps<"/catalogo">["searchParams"] }) {
-  const [sp, products] = await Promise.all([searchParams, getShopProducts()]);
+  const [sp, products, collections] = await Promise.all([searchParams, getShopProducts(), getShopCollections()]);
   const brands = brandsOf(products);
   const initial: CatalogFilters = {
     especie: pick(sp.especie, speciesList.map((s) => s.id)),
@@ -38,7 +38,7 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/catalogo">[
     q: typeof sp.q === "string" ? sp.q : undefined,
   };
   // key: si cambian los parámetros por navegación (ej. desde el footer), se reinicia el estado.
-  return <CatalogView key={JSON.stringify(initial)} initial={initial} products={products} />;
+  return <CatalogView key={JSON.stringify(initial)} initial={initial} products={products} collections={collections} />;
 }
 
 function CatalogSkeleton() {

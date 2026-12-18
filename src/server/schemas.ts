@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BADGES, CATEGORIES, SPECIES, STAGES, TONES } from "@/data/catalog";
+import { OFFER_KINDS, OFFER_SCOPES } from "@/data/offers";
 
 const money = z.number({ error: "Ingresa un número" }).int("Sin decimales").min(0, "No puede ser negativo").max(10_000_000);
 
@@ -37,6 +38,42 @@ export const productInput = z
   });
 
 export type ProductInput = z.infer<typeof productInput>;
+
+export const collectionInput = z.object({
+  name: z.string().trim().min(2, "Escribe el nombre de la colección").max(60),
+  emoji: z.string().trim().max(16),
+  active: z.boolean(),
+  productIds: z
+    .array(z.string().min(1).max(64))
+    .min(1, "Elige al menos un producto")
+    .max(40, "Máximo 40 productos por colección")
+    .refine((ids) => new Set(ids).size === ids.length, "Hay productos repetidos"),
+});
+
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida")
+  .nullable()
+  .optional();
+
+export const offerInput = z
+  .object({
+    name: z.string().trim().min(2, "Escribe el nombre de la oferta").max(60),
+    kind: z.enum(OFFER_KINDS),
+    value: z.number({ error: "Ingresa el descuento" }).int("Sin decimales").min(1, "Debe ser mayor a 0"),
+    scope: z.enum(OFFER_SCOPES),
+    targets: z.array(z.string().min(1).max(80)).max(200),
+    active: z.boolean(),
+    startsOn: day,
+    endsOn: day,
+  })
+  .superRefine((o, ctx) => {
+    if (o.kind === "percent" && o.value > 90) ctx.addIssue({ code: "custom", path: ["value"], message: "Máximo 90%" });
+    if (o.kind === "amount" && o.value > 10_000_000) ctx.addIssue({ code: "custom", path: ["value"], message: "Monto demasiado alto" });
+    if (o.scope !== "all" && o.targets.length === 0) ctx.addIssue({ code: "custom", path: ["targets"], message: "Elige a qué se aplica la oferta" });
+    if (o.startsOn && o.endsOn && o.endsOn < o.startsOn)
+      ctx.addIssue({ code: "custom", path: ["endsOn"], message: "Debe ser igual o posterior a la fecha de inicio" });
+  });
 
 const url = z.union([z.literal(""), z.url("URL inválida (debe empezar con https://)")]);
 

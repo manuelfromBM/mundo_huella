@@ -5,7 +5,7 @@ import { formatCLP } from "@/lib/format";
 const buildFaqs = (settings: Settings) => [
   {
     q: "¿Cómo hago un pedido?",
-    a: "Agrega los productos al carrito, elige despacho o retiro y presiona “Enviar pedido por WhatsApp”. Te llegará un mensaje con todo el detalle y te confirmamos al tiro.",
+    a: "Elige el producto y su formato, y presiona “Pedir por WhatsApp”. Nos llega tu mensaje, te confirmamos stock y coordinamos despacho o retiro al tiro.",
   },
   {
     q: "¿Hacen despacho a domicilio?",
@@ -17,7 +17,7 @@ const buildFaqs = (settings: Settings) => [
   },
   {
     q: "¿Puedo retirar en tienda?",
-    a: `¡Claro! Elige “Retiro en tienda” y tu pedido estará listo en aproximadamente 1 hora hábil en ${settings.address}.`,
+    a: `¡Claro! Avísanos por WhatsApp que lo retiras y tu pedido estará listo en aproximadamente 1 hora hábil en ${settings.address}.`,
   },
   {
     q: "No sé qué alimento elegir, ¿me ayudan?",

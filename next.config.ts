@@ -12,8 +12,8 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
-    // Fotos subidas desde el panel, servidas por src/app/uploads/[file]/route.ts
-    localPatterns: [{ pathname: "/uploads/**", search: "" }],
+    // Fotos subidas desde el panel, alojadas en Cloudinary.
+    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com", pathname: "/**" }],
   },
   experimental: {
     serverActions: {

@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { listProducts, readSettings } from "@/server/store";
+import { applyOffers } from "@/data/offers";
+import { listCollections, listOffers, listProducts, readSettings } from "@/server/store";
 
 export const CATALOG_TAG = "catalog";
 export const SETTINGS_TAG = "settings";
@@ -21,14 +22,41 @@ export async function getAllProducts() {
   return listProducts();
 }
 
-/** Solo productos activos: lo que ve el público. */
+/**
+ * Solo productos activos, con las ofertas vigentes ya aplicadas: lo que ve (y paga) el público.
+ * Las fechas de inicio/fin se evalúan al regenerar la caché, así que una oferta programada
+ * aparece o termina con unos minutos de margen.
+ */
 export async function getShopProducts() {
-  return (await getAllProducts()).filter((p) => p.active);
+  "use cache";
+  cacheTag(CATALOG_TAG);
+  cacheLife("minutes");
+  const products = (await getAllProducts()).filter((p) => p.active);
+  const [offers, collections] = await Promise.all([listOffers(), listCollections()]);
+  return applyOffers(products, offers, collections);
 }
 
 export async function getShopProduct(slug: string) {
   return (await getShopProducts()).find((p) => p.slug === slug);
 }
+
+/**
+ * Colecciones visibles con sus productos ya resueltos (solo productos activos).
+ * Usa el mismo tag que el catálogo: borrar u ocultar un producto también cambia las colecciones.
+ */
+export async function getShopCollections() {
+  "use cache";
+  cacheTag(CATALOG_TAG);
+  cacheLife("minutes");
+  const [shop, collections] = await Promise.all([getShopProducts(), listCollections()]);
+  const products = new Map(shop.map((p) => [p.id, p]));
+  return collections
+    .filter((c) => c.active)
+    .map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, products: c.productIds.flatMap((id) => products.get(id) ?? []) }))
+    .filter((c) => c.products.length > 0);
+}
+
+export type ShopCollection = Awaited<ReturnType<typeof getShopCollections>>[number];
 
 export async function getSettings() {
   "use cache";

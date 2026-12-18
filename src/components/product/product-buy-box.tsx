@@ -2,17 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { Product } from "@/data/catalog";
-import { cart } from "@/lib/cart";
 import { discountPercent, formatCLP } from "@/lib/format";
 import { track } from "@/lib/track";
 import { waLink } from "@/lib/whatsapp";
-import { useUI } from "@/components/ui-state";
 import { useCatalog } from "@/components/catalog-provider";
 
 export function ProductBuyBox({ product }: { product: Product }) {
   const [variantId, setVariantId] = useState(product.variants[0].id);
   const [qty, setQty] = useState(1);
-  const { openCart } = useUI();
   const { settings } = useCatalog();
   const variant = product.variants.find((v) => v.id === variantId) ?? product.variants[0];
   const pct = discountPercent(variant.price, variant.compareAt);
@@ -67,28 +64,16 @@ export function ProductBuyBox({ product }: { product: Product }) {
             +
           </button>
         </div>
-        <button
-          type="button"
-          className="btn-primary flex-1"
-          disabled={variant.stock === 0}
-          onClick={() => {
-            cart.add(product, variant, qty);
-            openCart();
-          }}
+        <a
+          href={waLink(settings.whatsapp, directMessage)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => track("whatsapp_contact", { source: "product", item_id: product.id })}
+          className="btn-whatsapp flex-1"
         >
-          Agregar al carrito · {formatCLP(variant.price * qty)}
-        </button>
+          Pedir por WhatsApp · {formatCLP(variant.price * qty)}
+        </a>
       </div>
-
-      <a
-        href={waLink(settings.whatsapp, directMessage)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={() => track("whatsapp_contact", { source: "product", item_id: product.id })}
-        className="btn-whatsapp w-full"
-      >
-        Consultar por WhatsApp
-      </a>
     </div>
   );
 }

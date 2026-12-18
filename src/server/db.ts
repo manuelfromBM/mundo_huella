@@ -1,25 +1,25 @@
 import "server-only";
-import Database from "better-sqlite3";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
-import path from "node:path";
+import { Pool, type PoolClient } from "pg";
 import type { Product } from "@/data/catalog";
 import type { Settings } from "@/data/settings";
 import { seedProducts, seedSettings } from "@/data/seed";
 
-// Carpeta de datos en runtime: no forma parte del bundle (turbopackIgnore evita trazar todo el proyecto).
-export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR ?? "storage");
-export const DB_FILE = path.join(DATA_DIR, "mundo-huella.db");
-/** Archivo del almacenamiento anterior (JSON). Si existe, se importa una vez. */
-const LEGACY_JSON = path.join(DATA_DIR, "db.json");
+/**
+ * Conexión a Postgres (Neon). Usa DATABASE_URL: en Neon, la cadena "pooled" (host con -pooler),
+ * que aguanta muchas conexiones cortas como las de un despliegue serverless.
+ */
+
+/** Cualquier cosa que pueda ejecutar SQL: el pool o un cliente dentro de una transacción. */
+export type Queryable = Pick<Pool, "query"> | PoolClient;
 
 /**
- * Migraciones en orden. Cada una corre una sola vez (PRAGMA user_version).
+ * Migraciones en orden. Cada una corre una sola vez (tabla schema_migrations).
  * Para cambiar el esquema: agrega una nueva entrada al final, nunca edites una existente.
  */
-const migrations: ((db: Database.Database) => void)[] = [
-  // v1: esquema inicial
-  (db) => {
-    db.exec(`
+const migrations: ((db: PoolClient) => Promise<void>)[] = [
+  // v1: esquema completo (productos, colecciones, ofertas y ajustes)
+  async (db) => {
+    await db.query(`
       CREATE TABLE products (
         id          TEXT PRIMARY KEY,
         slug        TEXT NOT NULL UNIQUE,
@@ -29,16 +29,16 @@ const migrations: ((db: Database.Database) => void)[] = [
         stage       TEXT NOT NULL,
         category    TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
-        highlights  TEXT NOT NULL DEFAULT '[]',   -- JSON: string[]
+        highlights  JSONB NOT NULL DEFAULT '[]',
         badge       TEXT,
-        featured    INTEGER NOT NULL DEFAULT 0,
-        active      INTEGER NOT NULL DEFAULT 1,
+        featured    BOOLEAN NOT NULL DEFAULT false,
+        active      BOOLEAN NOT NULL DEFAULT true,
         image       TEXT,
         emoji       TEXT NOT NULL,
         tone        TEXT NOT NULL,
         position    INTEGER NOT NULL DEFAULT 0,   -- orden en el panel (menor = primero)
-        created_at  TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
       );
       CREATE INDEX products_position ON products(position);
 
@@ -56,88 +56,157 @@ const migrations: ((db: Database.Database) => void)[] = [
       -- Ajustes del negocio: una fila por clave, valor en JSON.
       CREATE TABLE settings (
         key   TEXT PRIMARY KEY,
-        value TEXT NOT NULL
+        value JSONB NOT NULL
+      );
+
+      -- Colecciones: filas/carruseles del catálogo armadas desde el panel.
+      CREATE TABLE collections (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        emoji       TEXT NOT NULL DEFAULT '',
+        active      BOOLEAN NOT NULL DEFAULT true,
+        position    INTEGER NOT NULL DEFAULT 0,   -- orden en el catálogo (menor = primero)
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX collections_position ON collections(position);
+
+      CREATE TABLE collection_products (
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        product_id    TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        position      INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (collection_id, product_id)
+      );
+      CREATE INDEX collection_products_product ON collection_products(product_id);
+
+      -- Ofertas manejadas desde el panel.
+      CREATE TABLE offers (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        kind        TEXT NOT NULL CHECK (kind IN ('percent', 'amount')),
+        value       INTEGER NOT NULL CHECK (value > 0),
+        scope       TEXT NOT NULL,
+        targets     JSONB NOT NULL DEFAULT '[]',
+        active      BOOLEAN NOT NULL DEFAULT true,
+        starts_on   DATE,                         -- hora de Chile, opcional
+        ends_on     DATE,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
       );
     `);
 
-    // Datos iniciales: los del JSON anterior si existe; si no, la semilla.
-    const legacy = readLegacyJson();
-    insertProducts(db, legacy?.products ?? seedProducts);
-    writeSettingsRows(db, { ...seedSettings, ...legacy?.settings });
-    if (legacy) renameSync(LEGACY_JSON, `${LEGACY_JSON}.migrado`);
+    // Base nueva: datos de ejemplo para partir. (Para traer los datos de SQLite: npm run db:import-sqlite)
+    await insertProducts(db, seedProducts);
+    await writeSettingsRows(db, seedSettings);
   },
 ];
 
-function readLegacyJson(): { products?: Product[]; settings?: Partial<Settings> } | null {
-  if (!existsSync(LEGACY_JSON)) return null;
-  return JSON.parse(readFileSync(LEGACY_JSON, "utf8"));
-}
-
-export function insertProducts(db: Database.Database, products: Product[], startPosition = 0) {
-  const insertProduct = db.prepare(`
-    INSERT INTO products (id, slug, name, brand, species, stage, category, description, highlights,
-                          badge, featured, active, image, emoji, tone, position)
-    VALUES (@id, @slug, @name, @brand, @species, @stage, @category, @description, @highlights,
-            @badge, @featured, @active, @image, @emoji, @tone, @position)
-  `);
-  const insertVariant = db.prepare(`
-    INSERT INTO variants (id, product_id, label, price, compare_at, stock, position)
-    VALUES (@id, @productId, @label, @price, @compareAt, @stock, @position)
-  `);
-  products.forEach((p, i) => {
-    insertProduct.run({
-      id: p.id,
-      slug: p.slug,
-      name: p.name,
-      brand: p.brand,
-      species: p.species,
-      stage: p.stage,
-      category: p.category,
-      description: p.description,
-      highlights: JSON.stringify(p.highlights),
-      badge: p.badge ?? null,
-      featured: p.featured ? 1 : 0,
-      active: p.active === false ? 0 : 1,
-      image: p.image ?? null,
-      emoji: p.emoji,
-      tone: p.tone,
-      position: startPosition + i,
-    });
-    p.variants.forEach((v, j) =>
-      insertVariant.run({ id: v.id, productId: p.id, label: v.label, price: v.price, compareAt: v.compareAt ?? null, stock: v.stock, position: j }),
+export async function insertProducts(db: Queryable, products: Product[], startPosition = 0) {
+  for (const [i, p] of products.entries()) {
+    await db.query(
+      `INSERT INTO products (id, slug, name, brand, species, stage, category, description, highlights,
+                             badge, featured, active, image, emoji, tone, position)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [
+        p.id,
+        p.slug,
+        p.name,
+        p.brand,
+        p.species,
+        p.stage,
+        p.category,
+        p.description,
+        JSON.stringify(p.highlights),
+        p.badge ?? null,
+        !!p.featured,
+        p.active !== false,
+        p.image ?? null,
+        p.emoji,
+        p.tone,
+        startPosition + i,
+      ],
     );
-  });
+    await insertVariants(db, p.id, p.variants);
+  }
 }
 
-export function writeSettingsRows(db: Database.Database, settings: Settings) {
-  const upsert = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
-  for (const [key, value] of Object.entries(settings)) upsert.run(key, JSON.stringify(value));
+export async function insertVariants(db: Queryable, productId: string, variants: Product["variants"]) {
+  for (const [j, v] of variants.entries()) {
+    await db.query(
+      "INSERT INTO variants (id, product_id, label, price, compare_at, stock, position) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [v.id, productId, v.label, v.price, v.compareAt ?? null, v.stock, j],
+    );
+  }
 }
 
-function migrate(db: Database.Database) {
-  // IMMEDIATE toma el lock de escritura antes de leer la versión: si varios procesos
-  // abren la base a la vez (ej. workers del build), solo uno migra y los demás esperan.
-  db.transaction(() => {
-    const current = db.pragma("user_version", { simple: true }) as number;
-    for (let v = current; v < migrations.length; v++) migrations[v](db);
-    if (current < migrations.length) db.pragma(`user_version = ${migrations.length}`);
-  }).immediate();
+export async function writeSettingsRows(db: Queryable, settings: Settings) {
+  for (const [key, value] of Object.entries(settings)) {
+    await db.query(
+      "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [key, JSON.stringify(value)],
+    );
+  }
+}
+
+/** Ejecuta fn dentro de una transacción: si algo falla, no queda nada a medias. */
+export async function transaction<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
+  const client = await (await getDb()).connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+async function migrate(pool: Pool) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // Lock de la transacción: si varios procesos arrancan a la vez (ej. workers del build), solo uno migra.
+    await client.query("SELECT pg_advisory_xact_lock(727274)");
+    await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+    const { rows } = await client.query<{ v: number }>("SELECT COALESCE(MAX(version), 0)::int AS v FROM schema_migrations");
+    for (let v = rows[0].v; v < migrations.length; v++) {
+      await migrations[v](client);
+      await client.query("INSERT INTO schema_migrations (version) VALUES ($1)", [v + 1]);
+    }
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 function open() {
-  mkdirSync(DATA_DIR, { recursive: true });
-  const db = new Database(DB_FILE);
-  db.pragma("busy_timeout = 5000");
-  db.pragma("journal_mode = WAL"); // lecturas concurrentes con una escritura
-  db.pragma("synchronous = NORMAL");
-  db.pragma("foreign_keys = ON");
-  migrate(db);
-  return db;
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("Falta DATABASE_URL en las variables de entorno (cadena de conexión de Neon).");
+  // Pocas conexiones por instancia: en serverless hay muchas instancias y el pooler de Neon reparte.
+  const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000 });
+  pool.on("error", (e) => console.error("[db] error en conexión inactiva", e));
+  return pool;
 }
 
-// Una sola conexión por proceso (también sobrevive al hot reload en desarrollo).
-const globalForDb = globalThis as unknown as { __mhDb?: Database.Database };
+// Un solo pool por proceso (también sobrevive al hot reload en desarrollo).
+// OJO: aquí NO se guardan promesas. Las funciones "use cache" no pueden esperar una promesa
+// creada fuera de su propio ámbito (Next lo marca como error), así que guardamos el Pool
+// (objeto síncrono) y un booleano. Si varias llamadas llegan antes de terminar la primera
+// migración, cada una corre migrate() por su cuenta: el advisory lock las serializa y,
+// como ya ven la versión aplicada, las siguientes no hacen nada.
+const globalForDb = globalThis as unknown as { __mhPool?: Pool; __mhMigrated?: boolean };
 
-export function getDb() {
-  return (globalForDb.__mhDb ??= open());
+export async function getDb(): Promise<Pool> {
+  const pool = (globalForDb.__mhPool ??= open());
+  if (!globalForDb.__mhMigrated) {
+    await migrate(pool);
+    globalForDb.__mhMigrated = true;
+  }
+  return pool;
 }
