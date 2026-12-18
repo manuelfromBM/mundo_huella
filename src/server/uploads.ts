@@ -23,19 +23,23 @@ function client() {
   return cloudinary;
 }
 
-export async function saveImage(file: File) {
+/** Subcarpeta (dentro de la carpeta principal) para las fotos de la Pasarela de clientes. */
+export const SHOWCASE_SUBFOLDER = "clientes";
+
+export async function saveImage(file: File, subfolder?: string) {
   if (!IMAGE_TYPES[file.type]) throw new Error("Formato no permitido. Usa JPG, PNG, WebP o AVIF.");
   if (file.size > MAX_IMAGE_BYTES) throw new Error("La foto pesa más de 4 MB.");
-  return uploadBuffer(Buffer.from(await file.arrayBuffer()));
+  return uploadBuffer(Buffer.from(await file.arrayBuffer()), subfolder);
 }
 
 /** Sube una imagen y devuelve su URL pública. También la usa el script de importación. */
-export async function uploadBuffer(data: Buffer): Promise<string> {
+export async function uploadBuffer(data: Buffer, subfolder?: string): Promise<string> {
   const result = await new Promise<UploadApiResponse>((resolve, reject) => {
     client()
       .uploader.upload_stream(
         {
-          folder: FOLDER,
+          // Dentro de FOLDER: deleteImage solo borra fotos de esa carpeta (y sus subcarpetas).
+          folder: subfolder ? `${FOLDER}/${subfolder}` : FOLDER,
           resource_type: "image",
           // Limita fotos gigantes al subirlas: ahorra almacenamiento y ancho de banda.
           transformation: [{ width: 2000, height: 2000, crop: "limit" }],

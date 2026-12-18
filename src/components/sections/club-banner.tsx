@@ -3,7 +3,7 @@ import { getSettings } from "@/server/queries";
 
 /**
  * Club Huella: estrategia de recompra. El alimento se acaba cada ~30 días,
- * así que se ofrece un recordatorio por WhatsApp + beneficio por fidelidad.
+ * así que se ofrece un recordatorio por WhatsApp.
  */
 export async function ClubBanner() {
   const { whatsapp } = await getSettings();
@@ -17,15 +17,15 @@ export async function ClubBanner() {
             Nunca más te quedes sin alimento a medianoche 🌙
           </h2>
           <p className="max-w-lg text-white/80">
-            Únete gratis y te avisamos por WhatsApp cuando se esté acabando el saco de tu mascota. Además, acumula
-            huellas: cada 5 compras, la sexta tiene <strong className="text-sun">10% de descuento</strong>.
+            Únete gratis y te avisamos por WhatsApp cuando se esté acabando el saco de tu mascota, para que nunca te
+            falte su alimento.
           </p>
           <a href={waLink(whatsapp, "¡Hola! Quiero unirme al Club Huella 🐾")} target="_blank" rel="noopener noreferrer" className="btn-whatsapp">
             Unirme al Club por WhatsApp
           </a>
         </div>
         <ul className="relative grid content-center gap-3">
-          {["Recordatorio de recompra", "Descuentos exclusivos", "Prioridad en tus pedidos", "Ofertas antes que nadie"].map((b) => (
+          {["Recordatorio de recompra", "Asesoría personalizada", "Prioridad en tus pedidos", "Ofertas antes que nadie"].map((b) => (
             <li key={b} className="flex items-center gap-3 rounded-2xl bg-white/10 px-5 py-4 font-semibold backdrop-blur">
               <span className="grid size-7 place-items-center rounded-full bg-mint text-sm">✓</span> {b}
             </li>

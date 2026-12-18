@@ -57,10 +57,6 @@ export async function Hero() {
               </>
             )}
           </div>
-          <div className="absolute -top-4 -right-2 rotate-6 rounded-2xl bg-ink px-4 py-3 text-white shadow-xl">
-            <p className="font-display text-lg">-10% 🎉</p>
-            <p className="text-[11px] text-white/70">en tu primera compra</p>
-          </div>
         </div>
       </div>
     </section>

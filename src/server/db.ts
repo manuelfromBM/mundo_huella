@@ -119,6 +119,25 @@ const migrations: ((db: PoolClient) => Promise<void>)[] = [
       CREATE INDEX sales_created_at ON sales(created_at DESC);
     `);
   },
+
+  // v3: Pasarela de clientes (fotos de mascotas usando productos de la tienda).
+  async (db) => {
+    await db.query(`
+      CREATE TABLE customer_photos (
+        id          TEXT PRIMARY KEY,
+        image       TEXT NOT NULL,
+        pet_name    TEXT NOT NULL,
+        owner_name  TEXT NOT NULL DEFAULT '',
+        caption     TEXT NOT NULL DEFAULT '',
+        product_id  TEXT REFERENCES products(id) ON DELETE SET NULL,
+        active      BOOLEAN NOT NULL DEFAULT true,
+        position    INTEGER NOT NULL DEFAULT 0,   -- orden en el carrusel (menor = primero)
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX customer_photos_position ON customer_photos(position);
+    `);
+  },
 ];
 
 export async function insertProducts(db: Queryable, products: Product[], startPosition = 0) {
@@ -159,7 +178,7 @@ export async function insertVariants(db: Queryable, productId: string, variants:
   }
 }
 
-export async function writeSettingsRows(db: Queryable, settings: Settings) {
+export async function writeSettingsRows(db: Queryable, settings: Partial<Settings>) {
   for (const [key, value] of Object.entries(settings)) {
     await db.query(
       "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",

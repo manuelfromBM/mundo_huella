@@ -29,6 +29,8 @@ export type Settings = {
   social: { instagram: string; facebook: string; tiktok: string };
   /** Mensajes de la barra superior del sitio. */
   announcements: string[];
+  /** Si la Pasarela de clientes se muestra en la portada (además, necesita fotos publicadas). */
+  showcaseEnabled: boolean;
   /** Si se ofrece despacho a domicilio. Apagado: la tienda solo muestra retiro en tienda. */
   delivery: boolean;
   freeShippingFrom: number;

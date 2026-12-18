@@ -1,10 +1,11 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { applyOffers } from "@/data/offers";
-import { listCollections, listOffers, listProducts, readSettings } from "@/server/store";
+import { listCollections, listCustomerPhotos, listOffers, listProducts, readSettings } from "@/server/store";
 
 export const CATALOG_TAG = "catalog";
 export const SETTINGS_TAG = "settings";
+export const SHOWCASE_TAG = "showcase";
 
 /**
  * Lecturas cacheadas de la TIENDA: se prerenderiza con estos datos y el panel
@@ -64,3 +65,30 @@ export async function getSettings() {
   cacheLife("minutes");
   return readSettings();
 }
+
+/**
+ * Fotos publicadas de la Pasarela de clientes, con el producto (activo) que aparece en cada una.
+ * Usa también el tag del catálogo: si un producto se oculta o elimina, la tarjeta deja de enlazarlo.
+ */
+export async function getShowcasePhotos() {
+  "use cache";
+  cacheTag(SHOWCASE_TAG, CATALOG_TAG);
+  cacheLife("minutes");
+  const [photos, products] = await Promise.all([listCustomerPhotos(), getShopProducts()]);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return photos
+    .filter((photo) => photo.active)
+    .map((photo) => {
+      const product = photo.productId ? byId.get(photo.productId) : undefined;
+      return {
+        id: photo.id,
+        image: photo.image,
+        petName: photo.petName,
+        ownerName: photo.ownerName,
+        caption: photo.caption,
+        product: product && { name: product.name, brand: product.brand, slug: product.slug },
+      };
+    });
+}
+
+export type ShowcasePhoto = Awaited<ReturnType<typeof getShowcasePhotos>>[number];

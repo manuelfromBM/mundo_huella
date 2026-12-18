@@ -7,6 +7,8 @@ export const SPECIES = ["perro", "gato", "otros"] as const;
 export const STAGES = ["cachorro", "adulto", "senior", "todas"] as const;
 export const CATEGORIES = ["alimento-seco", "alimento-humedo", "snacks", "accesorios", "higiene"] as const;
 export const BADGES = ["Más vendido", "Oferta", "Nuevo", "Premium"] as const;
+/** Etiquetas que se ponen a mano. "Oferta" no: la pone sola una oferta vigente del panel de Ofertas. */
+export const MANUAL_BADGES = ["Más vendido", "Nuevo", "Premium"] as const;
 export const TONES = ["orange", "mint", "sun", "sky", "rose"] as const;
 
 export type Species = (typeof SPECIES)[number];

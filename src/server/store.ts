@@ -2,6 +2,7 @@ import "server-only";
 import type { Badge, CategoryId, Collection, Product, Species, Stage, Tone, Variant } from "@/data/catalog";
 import type { Offer, OfferKind, OfferScope } from "@/data/offers";
 import type { Settings } from "@/data/settings";
+import type { CustomerPhoto } from "@/data/showcase";
 import { seedSettings } from "@/data/seed";
 import { getDb, insertProducts, insertVariants, transaction, writeSettingsRows, type Queryable } from "@/server/db";
 
@@ -359,7 +360,8 @@ export async function readSettings(): Promise<Settings> {
   return { ...seedSettings, ...stored } as Settings;
 }
 
-export async function saveSettings(settings: Settings) {
+/** Guarda solo las claves que vienen: las demás (ej. showcaseEnabled, que se cambia desde la Pasarela) se conservan. */
+export async function saveSettings(settings: Partial<Settings>) {
   await transaction((db) => writeSettingsRows(db, settings));
 }
 
@@ -478,4 +480,96 @@ export async function salesSummary(): Promise<SalesSummary> {
   const empty = { total: 0, units: 0, count: 0 };
   const by = Object.fromEntries(rows.map((r) => [r.period, { total: r.total, units: r.units, count: r.count }]));
   return { today: by.today ?? empty, month: by.month ?? empty };
+}
+
+/* ───────────── Pasarela de clientes ───────────── */
+
+type CustomerPhotoRow = {
+  id: string;
+  image: string;
+  pet_name: string;
+  owner_name: string;
+  caption: string;
+  product_id: string | null;
+  active: boolean;
+};
+
+const toCustomerPhoto = (r: CustomerPhotoRow): CustomerPhoto => ({
+  id: r.id,
+  image: r.image,
+  petName: r.pet_name,
+  ownerName: r.owner_name,
+  caption: r.caption,
+  ...(r.product_id && { productId: r.product_id }),
+  active: r.active,
+});
+
+const PHOTO_COLUMNS = "id, image, pet_name, owner_name, caption, product_id, active";
+
+export async function listCustomerPhotos(): Promise<CustomerPhoto[]> {
+  const { rows } = await (await getDb()).query<CustomerPhotoRow>(`SELECT ${PHOTO_COLUMNS} FROM customer_photos ORDER BY position, created_at`);
+  return rows.map(toCustomerPhoto);
+}
+
+export async function getCustomerPhotoById(id: string): Promise<CustomerPhoto | undefined> {
+  const { rows } = await (await getDb()).query<CustomerPhotoRow>(`SELECT ${PHOTO_COLUMNS} FROM customer_photos WHERE id = $1`, [id]);
+  return rows[0] && toCustomerPhoto(rows[0]);
+}
+
+/** Crea la foto al inicio del carrusel (lo más nuevo, primero). */
+export async function createCustomerPhoto(photo: CustomerPhoto) {
+  await transaction(async (db) => {
+    await db.query("LOCK TABLE customer_photos IN SHARE ROW EXCLUSIVE MODE");
+    const { rows } = await db.query<{ min: number }>("SELECT COALESCE(MIN(position), 0)::int AS min FROM customer_photos");
+    await db.query(
+      `INSERT INTO customer_photos (id, image, pet_name, owner_name, caption, product_id, active, position)
+       VALUES ($1, $2, $3, $4, $5, (SELECT id FROM products WHERE id = $6), $7, $8)`,
+      [photo.id, photo.image, photo.petName, photo.ownerName, photo.caption, photo.productId ?? null, photo.active, rows[0].min - 1],
+    );
+  });
+}
+
+export async function updateCustomerPhoto(photo: CustomerPhoto) {
+  // El subselect deja el producto en NULL si se eliminó mientras se editaba.
+  const { rowCount } = await (await getDb()).query(
+    `UPDATE customer_photos SET image = $2, pet_name = $3, owner_name = $4, caption = $5,
+       product_id = (SELECT id FROM products WHERE id = $6), active = $7, updated_at = now()
+     WHERE id = $1`,
+    [photo.id, photo.image, photo.petName, photo.ownerName, photo.caption, photo.productId ?? null, photo.active],
+  );
+  if (rowCount === 0) throw new Error("PHOTO_NOT_FOUND");
+}
+
+/** Elimina la foto. Devuelve la URL de la imagen para borrarla de Cloudinary. */
+export async function deleteCustomerPhoto(id: string): Promise<string | undefined> {
+  const { rows } = await (await getDb()).query<{ image: string }>("DELETE FROM customer_photos WHERE id = $1 RETURNING image", [id]);
+  return rows[0]?.image;
+}
+
+export async function toggleCustomerPhotoActive(id: string) {
+  await (await getDb()).query("UPDATE customer_photos SET active = NOT active, updated_at = now() WHERE id = $1", [id]);
+}
+
+/** Mueve una foto una posición antes (-1) o después (+1) en el carrusel. */
+export async function moveCustomerPhoto(id: string, direction: -1 | 1) {
+  await transaction(async (db) => {
+    await db.query("LOCK TABLE customer_photos IN SHARE ROW EXCLUSIVE MODE");
+    const { rows } = await db.query<{ id: string }>("SELECT id FROM customer_photos ORDER BY position, created_at");
+    const ids = rows.map((r) => r.id);
+    const from = ids.indexOf(id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    await db.query(
+      `UPDATE customer_photos c SET position = t.ord - 1
+       FROM unnest($1::text[]) WITH ORDINALITY AS t(id, ord)
+       WHERE c.id = t.id`,
+      [ids],
+    );
+  });
+}
+
+/** Activa o desactiva la sección completa en la portada. */
+export async function setShowcaseEnabled(enabled: boolean) {
+  await writeSettingsRows(await getDb(), { showcaseEnabled: enabled });
 }

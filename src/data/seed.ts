@@ -19,7 +19,7 @@ export const seedProducts: Product[] = [
     highlights: ["Pollo como 1er ingrediente", "Omega 3 y 6 para pelaje", "Sin colorantes"],
     variants: [
       { id: "p1-3", label: "3 kg", price: 12990, stock: 14 },
-      { id: "p1-15", label: "15 kg", price: 44990, compareAt: 49990, stock: 6 },
+      { id: "p1-15", label: "15 kg", price: 44990, stock: 6 },
     ],
     badge: "Más vendido",
     featured: true,
@@ -78,9 +78,8 @@ export const seedProducts: Product[] = [
     highlights: ["Salmón real", "Control bolas de pelo", "Cuidado urinario"],
     variants: [
       { id: "p4-1", label: "1,5 kg", price: 9990, stock: 15 },
-      { id: "p4-7", label: "7,5 kg", price: 39990, compareAt: 44990, stock: 5 },
+      { id: "p4-7", label: "7,5 kg", price: 39990, stock: 5 },
     ],
-    badge: "Oferta",
     featured: true,
     emoji: "🐈",
     active: true,
@@ -136,7 +135,7 @@ export const seedProducts: Product[] = [
     highlights: ["Trozos en salsa", "Alta palatabilidad", "Hidratación extra"],
     variants: [
       { id: "p7-1", label: "1 lata 340 g", price: 1990, stock: 40 },
-      { id: "p7-6", label: "Pack 6 latas", price: 10990, compareAt: 11940, stock: 10 },
+      { id: "p7-6", label: "Pack 6 latas", price: 10990, stock: 10 },
     ],
     emoji: "🥫",
     active: true,
@@ -315,6 +314,7 @@ export const seedSettings: Settings = {
     "💬 Pide fácil y rápido por WhatsApp",
   ],
   delivery: false,
+  showcaseEnabled: true,
   freeShippingFrom: 35000,
   pickup: { name: "Retiro en tienda", eta: "Listo en 1 hora hábil" },
   shippingZones: [

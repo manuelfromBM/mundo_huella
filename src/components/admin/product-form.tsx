@@ -3,12 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useState } from "react";
-import { BADGES, TONES, categories, speciesList, stages, toneNames, type Badge, type Product, type Tone } from "@/data/catalog";
+import { MANUAL_BADGES, TONES, categories, speciesList, stages, toneNames, type Badge, type Product, type Tone } from "@/data/catalog";
 import { saveProductAction } from "@/app/admin/actions";
-import { discountPercent, formatCLP } from "@/lib/format";
+import { formatCLP } from "@/lib/format";
 import { Field, FormMessage, SectionCard } from "@/components/admin/form-ui";
 
-type Row = { key: string; id?: string; label: string; price: string; compareAt: string; stock: string; baseStock?: number };
+type Row = { key: string; id?: string; label: string; price: string; stock: string; baseStock?: number };
 
 const EMOJIS = ["🐶", "🐕", "🦮", "🐱", "🐈", "😺", "🐰", "🐟", "🦴", "🥫", "🍪", "🧼", "🪣", "🎾", "🍽️", "🐭"];
 const toneSwatch: Record<Tone, string> = { orange: "bg-brand", mint: "bg-mint", sun: "bg-sun", sky: "bg-sky", rose: "bg-rose" };
@@ -25,10 +25,11 @@ export function ProductForm({ product }: { product?: Product }) {
   const [brand, setBrand] = useState(product?.brand ?? "");
   const [emoji, setEmoji] = useState(product?.emoji ?? "🐶");
   const [tone, setTone] = useState<Tone>(product?.tone ?? "orange");
-  const [badge, setBadge] = useState<Badge | "">(product?.badge ?? "");
+  // "Oferta" no se elige a mano (la pone el panel de Ofertas): si un producto antiguo la tenía, queda sin etiqueta.
+  const [badge, setBadge] = useState<Badge | "">(product?.badge && product.badge !== "Oferta" ? product.badge : "");
   const [rows, setRows] = useState<Row[]>(
-    product?.variants.map((v) => ({ key: newKey(), id: v.id, label: v.label, price: String(v.price), compareAt: v.compareAt ? String(v.compareAt) : "", stock: String(v.stock), baseStock: v.stock })) ?? [
-      { key: newKey(), label: "", price: "", compareAt: "", stock: "0" },
+    product?.variants.map((v) => ({ key: newKey(), id: v.id, label: v.label, price: String(v.price), stock: String(v.stock), baseStock: v.stock })) ?? [
+      { key: newKey(), label: "", price: "", stock: "0" },
     ],
   );
   const [preview, setPreview] = useState<string | undefined>(product?.image);
@@ -63,7 +64,6 @@ export function ProductForm({ product }: { product?: Product }) {
         id: r.id,
         label: r.label,
         price: num(r.price),
-        compareAt: r.compareAt.trim() === "" ? null : num(r.compareAt),
         stock: num(r.stock),
         baseStock: r.baseStock,
       })),
@@ -71,7 +71,6 @@ export function ProductForm({ product }: { product?: Product }) {
   };
 
   const firstPrice = num(rows[0]?.price ?? "");
-  const firstCompare = num(rows[0]?.compareAt ?? "");
   const shownImage = removeImage ? undefined : preview;
 
   return (
@@ -125,19 +124,16 @@ export function ProductForm({ product }: { product?: Product }) {
           </Field>
         </SectionCard>
 
-        <SectionCard title="Formatos, precios y stock" description="Cada formato (1 kg, 3 kg, 15 kg…) tiene su propio precio y stock.">
+        <SectionCard title="Formatos, precios y stock" description="Cada formato (1 kg, 3 kg, 15 kg…) tiene su propio precio y stock. Los descuentos se crean en Ofertas.">
           {err.variants && <p className="text-sm font-semibold text-rose">{err.variants}</p>}
           <div className="space-y-3">
             {rows.map((r, i) => (
-              <div key={r.key} className="grid grid-cols-2 gap-3 rounded-2xl bg-cream p-4 sm:grid-cols-[1.3fr_1fr_1fr_0.8fr_auto] sm:items-start">
+              <div key={r.key} className="grid grid-cols-2 gap-3 rounded-2xl bg-cream p-4 sm:grid-cols-[1.3fr_1fr_0.8fr_auto] sm:items-start">
                 <Field label="Formato" error={err[`variants.${i}.label`]}>
                   <input className="input" value={r.label} onChange={(e) => updateRow(r.key, { label: e.target.value })} placeholder="3 kg" />
                 </Field>
                 <Field label="Precio $" error={err[`variants.${i}.price`]}>
                   <input className="input" type="number" min={0} inputMode="numeric" value={r.price} onChange={(e) => updateRow(r.key, { price: e.target.value })} />
-                </Field>
-                <Field label="Precio antes $" error={err[`variants.${i}.compareAt`]} hint="Opcional">
-                  <input className="input" type="number" min={0} inputMode="numeric" value={r.compareAt} onChange={(e) => updateRow(r.key, { compareAt: e.target.value })} />
                 </Field>
                 <Field label="Stock" error={err[`variants.${i}.stock`]}>
                   <input className="input" type="number" min={0} inputMode="numeric" value={r.stock} onChange={(e) => updateRow(r.key, { stock: e.target.value })} />
@@ -156,7 +152,7 @@ export function ProductForm({ product }: { product?: Product }) {
           </div>
           <button
             type="button"
-            onClick={() => setRows((rs) => [...rs, { key: newKey(), label: "", price: "", compareAt: "", stock: "0" }])}
+            onClick={() => setRows((rs) => [...rs, { key: newKey(), label: "", price: "", stock: "0" }])}
             disabled={rows.length >= 12}
             className="btn-ghost !py-2"
           >
@@ -204,9 +200,6 @@ export function ProductForm({ product }: { product?: Product }) {
             <p className="font-display text-xl">{name || "Nombre del producto"}</p>
             <p className="mt-1 text-lg font-extrabold">
               {Number.isFinite(firstPrice) ? formatCLP(firstPrice) : "$—"}
-              {Number.isFinite(firstCompare) && firstCompare > firstPrice && (
-                <span className="ml-2 text-sm font-semibold text-rose">-{discountPercent(firstPrice, firstCompare)}%</span>
-              )}
             </p>
           </div>
         </SectionCard>
@@ -223,7 +216,7 @@ export function ProductForm({ product }: { product?: Product }) {
           <Field label="Etiqueta">
             <select value={badge} onChange={(e) => setBadge(e.target.value as Badge | "")} className="input">
               <option value="">Sin etiqueta</option>
-              {BADGES.map((b) => <option key={b} value={b}>{b}</option>)}
+              {MANUAL_BADGES.map((b) => <option key={b} value={b}>{b}</option>)}
             </select>
           </Field>
         </SectionCard>

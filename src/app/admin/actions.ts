@@ -7,8 +7,8 @@ import { redirect } from "next/navigation";
 import { slugify, type Product } from "@/data/catalog";
 import { PICKUP_ID, type ShippingZone } from "@/data/settings";
 import { checkPassword, endSession, requireAdmin, startSession } from "@/server/auth";
-import { CATALOG_TAG, SETTINGS_TAG } from "@/server/queries";
-import { collectionInput, offerInput, productInput, saleInput, settingsInput, toFormErrors, type FormState } from "@/server/schemas";
+import { CATALOG_TAG, SETTINGS_TAG, SHOWCASE_TAG } from "@/server/queries";
+import { collectionInput, customerPhotoInput, offerInput, productInput, saleInput, settingsInput, toFormErrors, type FormState } from "@/server/schemas";
 import {
   createCollection,
   createOffer,
@@ -32,8 +32,15 @@ import {
   registerSale,
   voidSale,
   SaleError,
+  createCustomerPhoto,
+  deleteCustomerPhoto,
+  getCustomerPhotoById,
+  moveCustomerPhoto,
+  setShowcaseEnabled,
+  toggleCustomerPhotoActive,
+  updateCustomerPhoto,
 } from "@/server/store";
-import { deleteImage, saveImage } from "@/server/uploads";
+import { SHOWCASE_SUBFOLDER, deleteImage, saveImage } from "@/server/uploads";
 
 /* ───────────── Publicación ───────────── */
 
@@ -127,7 +134,6 @@ export async function saveProductAction(_prev: FormState, formData: FormData): P
       id: v.id && existing?.variants.some((ev) => ev.id === v.id) ? v.id : `${productId}-${randomUUID().slice(0, 6)}`,
       label: v.label,
       price: v.price,
-      compareAt: v.compareAt ?? undefined,
       stock: v.stock,
     })),
   };
@@ -218,6 +224,83 @@ export async function voidSaleAction(id: string) {
   await requireAdmin();
   const { restocked } = await voidSale(id);
   if (restocked) publish(CATALOG_TAG);
+}
+
+/* ───────────── Pasarela de clientes ───────────── */
+
+export async function saveCustomerPhotoAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+
+  const id = String(formData.get("id") ?? "") || undefined;
+  const parsed = customerPhotoInput.safeParse(parseJson(formData, "payload"));
+  if (!parsed.success) return toFormErrors(parsed.error);
+  const input = parsed.data;
+
+  const existing = id ? await getCustomerPhotoById(id) : undefined;
+  if (id && !existing) return { ok: false, message: "La foto ya no existe." };
+
+  const file = formData.get("image");
+  const hasFile = file instanceof File && file.size > 0;
+  if (!existing && !hasFile) return { ok: false, message: "Sube la foto.", errors: { image: "Sube la foto" } };
+
+  // La foto se sube antes de tocar la base: si falla, no queda nada a medias.
+  let newImage: string | undefined;
+  if (hasFile) {
+    try {
+      newImage = await saveImage(file, SHOWCASE_SUBFOLDER);
+    } catch (e) {
+      return { ok: false, message: (e as Error).message, errors: { image: (e as Error).message } };
+    }
+  }
+
+  const photo = {
+    id: existing?.id ?? `f_${randomUUID().slice(0, 8)}`,
+    image: newImage ?? existing!.image,
+    petName: input.petName,
+    ownerName: input.ownerName,
+    caption: input.caption,
+    productId: input.productId ?? undefined,
+    active: input.active,
+  };
+
+  try {
+    if (existing) await updateCustomerPhoto(photo);
+    else await createCustomerPhoto(photo);
+  } catch (e) {
+    await deleteImage(newImage);
+    if ((e as Error).message === "PHOTO_NOT_FOUND") return { ok: false, message: "La foto ya no existe." };
+    console.error("[saveCustomerPhoto]", e);
+    return { ok: false, message: "No se pudo guardar. Intenta de nuevo." };
+  }
+
+  if (existing && newImage) await deleteImage(existing.image);
+  publish(SHOWCASE_TAG);
+  redirect("/admin/pasarela");
+}
+
+export async function deleteCustomerPhotoAction(id: string) {
+  await requireAdmin();
+  await deleteImage(await deleteCustomerPhoto(id));
+  publish(SHOWCASE_TAG);
+}
+
+export async function toggleCustomerPhotoAction(id: string) {
+  await requireAdmin();
+  await toggleCustomerPhotoActive(id);
+  publish(SHOWCASE_TAG);
+}
+
+export async function moveCustomerPhotoAction(id: string, direction: -1 | 1) {
+  await requireAdmin();
+  if (direction !== -1 && direction !== 1) return;
+  await moveCustomerPhoto(id, direction);
+  publish(SHOWCASE_TAG);
+}
+
+export async function setShowcaseEnabledAction(enabled: boolean) {
+  await requireAdmin();
+  await setShowcaseEnabled(enabled === true);
+  publish(SETTINGS_TAG);
 }
 
 /* ───────────── Colecciones ───────────── */

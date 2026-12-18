@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BADGES, CATEGORIES, SPECIES, STAGES, TONES } from "@/data/catalog";
+import { CATEGORIES, MANUAL_BADGES, SPECIES, STAGES, TONES } from "@/data/catalog";
 import { OFFER_KINDS, OFFER_SCOPES } from "@/data/offers";
 
 const money = z.number({ error: "Ingresa un número" }).int("Sin decimales").min(0, "No puede ser negativo").max(10_000_000);
@@ -8,7 +8,6 @@ export const variantInput = z.object({
   id: z.string().max(64).optional(),
   label: z.string().trim().min(1, "Cada formato necesita un nombre (ej. 3 kg)").max(40),
   price: money,
-  compareAt: money.nullable().optional(),
   stock: z.number({ error: "Ingresa el stock" }).int().min(0, "No puede ser negativo").max(100_000),
   /** Stock que mostraba el formulario al abrirse: el servidor guarda la diferencia, no el número. */
   baseStock: z.number().int().min(0).max(100_000).optional(),
@@ -23,20 +22,13 @@ export const productInput = z
     category: z.enum(CATEGORIES),
     description: z.string().trim().max(2000),
     highlights: z.array(z.string().trim().min(1).max(80)).max(6, "Máximo 6 destacados"),
-    badge: z.enum(BADGES).nullable(),
+    badge: z.enum(MANUAL_BADGES).nullable(),
     featured: z.boolean(),
     active: z.boolean(),
     emoji: z.string().trim().min(1, "Elige un emoji").max(16),
     tone: z.enum(TONES),
     variants: z.array(variantInput).min(1, "Agrega al menos un formato").max(12),
     removeImage: z.boolean(),
-  })
-  .superRefine((p, ctx) => {
-    p.variants.forEach((v, i) => {
-      if (v.compareAt != null && v.compareAt <= v.price) {
-        ctx.addIssue({ code: "custom", path: ["variants", i, "compareAt"], message: "El precio “antes” debe ser mayor al precio actual" });
-      }
-    });
   });
 
 export type ProductInput = z.infer<typeof productInput>;
@@ -131,4 +123,12 @@ export const saleInput = z.object({
   qty: z.number({ error: "Ingresa la cantidad" }).int("Sin decimales").min(1, "Mínimo 1").max(10_000),
   unitPrice: money,
   note: z.string().trim().max(200, "Máximo 200 caracteres"),
+});
+
+export const customerPhotoInput = z.object({
+  petName: z.string().trim().min(1, "Escribe el nombre de la mascota").max(40),
+  ownerName: z.string().trim().max(40),
+  caption: z.string().trim().max(160, "Máximo 160 caracteres"),
+  productId: z.string().max(64).nullable(),
+  active: z.boolean(),
 });
