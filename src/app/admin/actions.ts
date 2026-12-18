@@ -8,7 +8,7 @@ import { slugify, type Product } from "@/data/catalog";
 import { PICKUP_ID, type ShippingZone } from "@/data/settings";
 import { checkPassword, endSession, requireAdmin, startSession } from "@/server/auth";
 import { CATALOG_TAG, SETTINGS_TAG } from "@/server/queries";
-import { collectionInput, offerInput, productInput, settingsInput, toFormErrors, type FormState } from "@/server/schemas";
+import { collectionInput, offerInput, productInput, saleInput, settingsInput, toFormErrors, type FormState } from "@/server/schemas";
 import {
   createCollection,
   createOffer,
@@ -25,9 +25,13 @@ import {
   updateCollection,
   updateOffer,
   saveSettings,
-  setVariantStock,
+  readSettings,
+  adjustVariantStock,
   toggleProductActive,
   updateProduct,
+  registerSale,
+  voidSale,
+  SaleError,
 } from "@/server/store";
 import { deleteImage, saveImage } from "@/server/uploads";
 
@@ -131,7 +135,12 @@ export async function saveProductAction(_prev: FormState, formData: FormData): P
   try {
     if (existing) {
       // El slug se fija al crear: cambiarlo rompería links ya compartidos y el SEO.
-      await updateProduct({ ...data, slug: existing.slug });
+      // Stock con que se abrió el formulario, por formato: se guarda la diferencia para no pisar ventas hechas mientras tanto.
+      const baseStocks = new Map<string, number>();
+      input.variants.forEach((v, i) => {
+        if (v.baseStock !== undefined) baseStocks.set(data.variants[i].id, v.baseStock);
+      });
+      await updateProduct({ ...data, slug: existing.slug }, baseStocks);
     } else {
       await createProduct(data, slugify(`${input.brand} ${input.name}`));
     }
@@ -159,12 +168,56 @@ export async function toggleProductAction(id: string) {
   publish(CATALOG_TAG);
 }
 
-export async function updateStockAction(variantId: string, stock: number) {
+/** `baseStock`: el stock que mostraba el editor. Se aplica la diferencia, así no se pisa una venta registrada mientras tanto. */
+export async function updateStockAction(variantId: string, stock: number, baseStock: number) {
   await requireAdmin();
-  if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) return { ok: false };
-  const ok = await setVariantStock(variantId, stock);
-  if (ok) publish(CATALOG_TAG);
-  return { ok };
+  const valid = (n: number) => Number.isInteger(n) && n >= 0 && n <= 100_000;
+  if (!valid(stock) || !valid(baseStock)) return { ok: false as const };
+  const result = await adjustVariantStock(variantId, stock - baseStock);
+  if (result === undefined) return { ok: false as const };
+  publish(CATALOG_TAG);
+  return { ok: true as const, stock: result };
+}
+
+/* ───────────── Ventas ───────────── */
+
+export async function registerSaleAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+
+  const num = (key: string) => {
+    const raw = String(formData.get(key) ?? "").trim();
+    return raw === "" ? NaN : Number(raw);
+  };
+  const parsed = saleInput.safeParse({
+    variantId: String(formData.get("variantId") ?? ""),
+    qty: num("qty"),
+    unitPrice: num("unitPrice"),
+    note: String(formData.get("note") ?? ""),
+  });
+  if (!parsed.success) return toFormErrors(parsed.error);
+
+  try {
+    const { remaining } = await registerSale({ id: randomUUID(), ...parsed.data });
+    publish(CATALOG_TAG);
+    return { ok: true, message: `Venta registrada. Quedan ${remaining} en stock.` };
+  } catch (e) {
+    if (e instanceof SaleError) {
+      if (e.code === "VARIANT_NOT_FOUND") return { ok: false, message: "Ese formato ya no existe. Recarga la página." };
+      return {
+        ok: false,
+        message: e.stock === 0 ? "Ese formato no tiene stock." : `Solo quedan ${e.stock} en stock.`,
+        errors: { qty: `Máximo ${e.stock}` },
+      };
+    }
+    console.error("[registerSale]", e);
+    return { ok: false, message: "No se pudo registrar la venta. Intenta de nuevo." };
+  }
+}
+
+export async function voidSaleAction(id: string) {
+  await requireAdmin();
+  const { restocked } = await voidSale(id);
+  if (restocked) publish(CATALOG_TAG);
 }
 
 /* ───────────── Colecciones ───────────── */
@@ -264,7 +317,14 @@ export async function toggleOfferAction(id: string) {
 
 export async function saveSettingsAction(_prev: FormState, formData: FormData): Promise<FormState> {
   await requireAdmin();
-  const parsed = settingsInput.safeParse(parseJson(formData, "payload"));
+  const payload = parseJson(formData, "payload");
+  // Sin despacho, las zonas y el monto de despacho gratis no se piden: se conserva lo guardado
+  // tal cual, para que al activarlo más adelante esté todo como lo dejaste.
+  if (payload && typeof payload === "object" && (payload as { delivery?: unknown }).delivery === false) {
+    const stored = await readSettings();
+    Object.assign(payload, { freeShippingFrom: stored.freeShippingFrom, shippingZones: stored.shippingZones });
+  }
+  const parsed = settingsInput.safeParse(payload);
   if (!parsed.success) return toFormErrors(parsed.error);
   const input = parsed.data;
 

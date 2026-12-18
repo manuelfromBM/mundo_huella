@@ -1,11 +1,15 @@
-const items = [
-  { icon: "🚚", title: "Despacho mismo día", text: "En Melipilla urbano" },
-  { icon: "🏪", title: "Retiro en tienda", text: "Listo en 1 hora" },
-  { icon: "💳", title: "Paga fácil", text: "Transferencia o Webpay" },
-  { icon: "💬", title: "Atención por WhatsApp", text: "Personas reales" },
-];
+import { getSettings } from "@/server/queries";
 
-export function TrustBar() {
+export async function TrustBar() {
+  const settings = await getSettings();
+  const items = [
+    settings.delivery
+      ? { icon: "🚚", title: "Despacho mismo día", text: "En Melipilla urbano" }
+      : { icon: "🤝", title: "Asesoría experta", text: "Te ayudamos a elegir" },
+    { icon: "🏪", title: "Retiro en tienda", text: settings.pickup.eta },
+    { icon: "💳", title: "Paga fácil", text: "Transferencia o efectivo" },
+    { icon: "💬", title: "Atención por WhatsApp", text: "Personas reales" },
+  ];
   return (
     <section className="container-page">
       <div className="grid grid-cols-2 gap-3 rounded-3xl bg-white p-4 ring-1 ring-line md:grid-cols-4 md:p-6">

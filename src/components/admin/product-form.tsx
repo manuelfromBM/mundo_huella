@@ -8,7 +8,7 @@ import { saveProductAction } from "@/app/admin/actions";
 import { discountPercent, formatCLP } from "@/lib/format";
 import { Field, FormMessage, SectionCard } from "@/components/admin/form-ui";
 
-type Row = { key: string; id?: string; label: string; price: string; compareAt: string; stock: string };
+type Row = { key: string; id?: string; label: string; price: string; compareAt: string; stock: string; baseStock?: number };
 
 const EMOJIS = ["🐶", "🐕", "🦮", "🐱", "🐈", "😺", "🐰", "🐟", "🦴", "🥫", "🍪", "🧼", "🪣", "🎾", "🍽️", "🐭"];
 const toneSwatch: Record<Tone, string> = { orange: "bg-brand", mint: "bg-mint", sun: "bg-sun", sky: "bg-sky", rose: "bg-rose" };
@@ -27,7 +27,7 @@ export function ProductForm({ product }: { product?: Product }) {
   const [tone, setTone] = useState<Tone>(product?.tone ?? "orange");
   const [badge, setBadge] = useState<Badge | "">(product?.badge ?? "");
   const [rows, setRows] = useState<Row[]>(
-    product?.variants.map((v) => ({ key: newKey(), id: v.id, label: v.label, price: String(v.price), compareAt: v.compareAt ? String(v.compareAt) : "", stock: String(v.stock) })) ?? [
+    product?.variants.map((v) => ({ key: newKey(), id: v.id, label: v.label, price: String(v.price), compareAt: v.compareAt ? String(v.compareAt) : "", stock: String(v.stock), baseStock: v.stock })) ?? [
       { key: newKey(), label: "", price: "", compareAt: "", stock: "0" },
     ],
   );
@@ -65,6 +65,7 @@ export function ProductForm({ product }: { product?: Product }) {
         price: num(r.price),
         compareAt: r.compareAt.trim() === "" ? null : num(r.compareAt),
         stock: num(r.stock),
+        baseStock: r.baseStock,
       })),
     });
   };

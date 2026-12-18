@@ -28,6 +28,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
     address: settings.address,
     mapQuery: settings.mapQuery,
     social: settings.social,
+    delivery: settings.delivery,
     freeShippingFrom: String(settings.freeShippingFrom),
     pickup: settings.pickup,
     bank: settings.bank,
@@ -101,11 +102,8 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         <AddButton disabled={hours.length >= 7} onClick={() => setHours((hs) => [...hs, { key: k(), days: "", time: "" }])}>+ Agregar horario</AddButton>
       </SectionCard>
 
-      <SectionCard title="Despacho y retiro">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Despacho gratis desde $" error={err.freeShippingFrom} hint="Aplica a las zonas marcadas">
-            <input className="input" type="number" min={0} inputMode="numeric" value={s.freeShippingFrom} onChange={(e) => set("freeShippingFrom", e.target.value)} />
-          </Field>
+      <SectionCard title="Retiro y despacho">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nombre del retiro" error={err["pickup.name"]}>
             <input className="input" value={s.pickup.name} onChange={(e) => set("pickup", { ...s.pickup, name: e.target.value })} />
           </Field>
@@ -114,31 +112,51 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           </Field>
         </div>
 
-        <p className="pt-2 text-xs font-bold">Zonas de despacho</p>
-        <div className="space-y-3">
-          {zones.map((z, i) => {
-            const update = (patch: Partial<ZoneRow>) => setZones((zs) => zs.map((x) => (x.key === z.key ? { ...x, ...patch } : x)));
-            return (
-              <div key={z.key} className="grid gap-3 rounded-2xl bg-cream p-4 sm:grid-cols-[1.4fr_0.7fr_1.2fr_auto_auto] sm:items-end">
-                <Field label="Zona" error={err[`shippingZones.${i}.name`]}>
-                  <input className="input" value={z.name} onChange={(e) => update({ name: e.target.value })} />
-                </Field>
-                <Field label="Costo $" error={err[`shippingZones.${i}.price`]}>
-                  <input className="input" type="number" min={0} inputMode="numeric" value={z.price} onChange={(e) => update({ price: e.target.value })} />
-                </Field>
-                <Field label="Tiempo de entrega" error={err[`shippingZones.${i}.eta`]}>
-                  <input className="input" value={z.eta} onChange={(e) => update({ eta: e.target.value })} />
-                </Field>
-                <label className="flex items-center gap-2 pb-3 text-xs font-semibold">
-                  <input type="checkbox" checked={z.freeShipping} onChange={(e) => update({ freeShipping: e.target.checked })} className="accent-brand" />
-                  Despacho gratis
-                </label>
-                <RemoveButton onClick={() => setZones((zs) => zs.filter((x) => x.key !== z.key))} label={`Quitar zona ${z.name}`} />
-              </div>
-            );
-          })}
-        </div>
-        <AddButton disabled={zones.length >= 10} onClick={() => setZones((zs) => [...zs, { key: k(), name: "", price: "", eta: "", freeShipping: false }])}>+ Agregar zona</AddButton>
+        <label className="flex items-start gap-3 rounded-2xl bg-cream p-4">
+          <input type="checkbox" checked={s.delivery} onChange={(e) => set("delivery", e.target.checked)} className="mt-1 accent-brand" />
+          <span>
+            <span className="block text-sm font-bold">Ofrecer despacho a domicilio</span>
+            <span className="block text-xs text-ink-soft">
+              Apagado: la tienda solo muestra retiro en tienda. Tus zonas de despacho quedan guardadas para cuando lo actives.
+            </span>
+          </span>
+        </label>
+
+        {s.delivery && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Despacho gratis desde $" error={err.freeShippingFrom} hint="Aplica a las zonas marcadas">
+                <input className="input" type="number" min={0} inputMode="numeric" value={s.freeShippingFrom} onChange={(e) => set("freeShippingFrom", e.target.value)} />
+              </Field>
+            </div>
+
+            <p className="pt-2 text-xs font-bold">Zonas de despacho</p>
+            <div className="space-y-3">
+              {zones.map((z, i) => {
+                const update = (patch: Partial<ZoneRow>) => setZones((zs) => zs.map((x) => (x.key === z.key ? { ...x, ...patch } : x)));
+                return (
+                  <div key={z.key} className="grid gap-3 rounded-2xl bg-cream p-4 sm:grid-cols-[1.4fr_0.7fr_1.2fr_auto_auto] sm:items-end">
+                    <Field label="Zona" error={err[`shippingZones.${i}.name`]}>
+                      <input className="input" value={z.name} onChange={(e) => update({ name: e.target.value })} />
+                    </Field>
+                    <Field label="Costo $" error={err[`shippingZones.${i}.price`]}>
+                      <input className="input" type="number" min={0} inputMode="numeric" value={z.price} onChange={(e) => update({ price: e.target.value })} />
+                    </Field>
+                    <Field label="Tiempo de entrega" error={err[`shippingZones.${i}.eta`]}>
+                      <input className="input" value={z.eta} onChange={(e) => update({ eta: e.target.value })} />
+                    </Field>
+                    <label className="flex items-center gap-2 pb-3 text-xs font-semibold">
+                      <input type="checkbox" checked={z.freeShipping} onChange={(e) => update({ freeShipping: e.target.checked })} className="accent-brand" />
+                      Despacho gratis
+                    </label>
+                    <RemoveButton onClick={() => setZones((zs) => zs.filter((x) => x.key !== z.key))} label={`Quitar zona ${z.name}`} />
+                  </div>
+                );
+              })}
+            </div>
+            <AddButton disabled={zones.length >= 10} onClick={() => setZones((zs) => [...zs, { key: k(), name: "", price: "", eta: "", freeShipping: false }])}>+ Agregar zona</AddButton>
+          </>
+        )}
       </SectionCard>
 
       <SectionCard title="Datos para transferencia" description="Para enviarlos a tus clientes al confirmar un pedido.">

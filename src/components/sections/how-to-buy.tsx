@@ -1,10 +1,14 @@
-const steps = [
-  { n: "1", icon: "🔎", title: "Explora y elige", text: "Filtra por mascota, edad y marca. Elige el formato que necesitas." },
-  { n: "2", icon: "💬", title: "Pídelo por WhatsApp", text: "Desde la ficha del producto nos escribes con el formato y la cantidad." },
-  { n: "3", icon: "🚚", title: "Recíbelo o retíralo", text: "Confirmamos stock, pagas y te lo llevamos o lo retiras en tienda." },
-];
+import { getSettings } from "@/server/queries";
 
-export function HowToBuy() {
+export async function HowToBuy() {
+  const { delivery } = await getSettings();
+  const steps = [
+    { n: "1", icon: "🔎", title: "Explora y elige", text: "Filtra por mascota, edad y marca. Elige el formato que necesitas." },
+    { n: "2", icon: "💬", title: "Pídelo por WhatsApp", text: "Desde la ficha del producto nos escribes con el formato y la cantidad." },
+    delivery
+      ? { n: "3", icon: "🚚", title: "Recíbelo o retíralo", text: "Confirmamos stock, pagas y te lo llevamos o lo retiras en tienda." }
+      : { n: "3", icon: "🏪", title: "Retíralo en tienda", text: "Confirmamos stock, pagas y lo retiras en nuestra tienda, sin costo." },
+  ];
   return (
     <section id="como-comprar" className="container-page scroll-mt-24 py-20">
       <div className="mb-12 text-center">

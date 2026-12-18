@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 const items = [
   { href: "/admin", label: "Resumen", icon: "📊" },
+  { href: "/admin/ventas", label: "Ventas", icon: "🧾" },
   { href: "/admin/productos", label: "Productos", icon: "📦" },
   { href: "/admin/colecciones", label: "Colecciones", icon: "🗂️" },
   { href: "/admin/ofertas", label: "Ofertas", icon: "🏷️" },

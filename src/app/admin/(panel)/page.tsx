@@ -30,7 +30,10 @@ export default async function AdminHome() {
           <p className="eyebrow">Resumen</p>
           <h1 className="h-section mt-1">¡Hola! 👋</h1>
         </div>
-        <Link href="/admin/productos/nuevo" className="btn-primary">+ Nuevo producto</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/ventas" className="btn-ghost">🧾 Registrar venta</Link>
+          <Link href="/admin/productos/nuevo" className="btn-primary">+ Nuevo producto</Link>
+        </div>
       </header>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -65,7 +68,7 @@ export default async function AdminHome() {
                   <span className="font-semibold">{product.emoji} {product.brand} {product.name}</span>
                   <span className="ml-2 text-sm text-ink-soft">{variant.label}</span>
                 </Link>
-                <StockEditor variantId={variant.id} stock={variant.stock} />
+                <StockEditor key={`${variant.id}-${variant.stock}`} variantId={variant.id} stock={variant.stock} />
               </li>
             ))}
           </ul>

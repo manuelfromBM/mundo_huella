@@ -25,7 +25,7 @@ export async function ClubBanner() {
           </a>
         </div>
         <ul className="relative grid content-center gap-3">
-          {["Recordatorio de recompra", "Descuentos exclusivos", "Prioridad en despachos", "Ofertas antes que nadie"].map((b) => (
+          {["Recordatorio de recompra", "Descuentos exclusivos", "Prioridad en tus pedidos", "Ofertas antes que nadie"].map((b) => (
             <li key={b} className="flex items-center gap-3 rounded-2xl bg-white/10 px-5 py-4 font-semibold backdrop-blur">
               <span className="grid size-7 place-items-center rounded-full bg-mint text-sm">✓</span> {b}
             </li>

@@ -10,6 +10,8 @@ export const variantInput = z.object({
   price: money,
   compareAt: money.nullable().optional(),
   stock: z.number({ error: "Ingresa el stock" }).int().min(0, "No puede ser negativo").max(100_000),
+  /** Stock que mostraba el formulario al abrirse: el servidor guarda la diferencia, no el número. */
+  baseStock: z.number().int().min(0).max(100_000).optional(),
 });
 
 export const productInput = z
@@ -89,6 +91,7 @@ export const settingsInput = z.object({
   hours: z.array(z.object({ days: z.string().trim().min(1).max(40), time: z.string().trim().min(1).max(40) })).max(7),
   social: z.object({ instagram: url, facebook: url, tiktok: url }),
   announcements: z.array(z.string().trim().min(1).max(90)).max(3, "Máximo 3 mensajes"),
+  delivery: z.boolean(),
   freeShippingFrom: money,
   pickup: z.object({ name: z.string().trim().min(1).max(60), eta: z.string().trim().min(1).max(80) }),
   shippingZones: z
@@ -122,3 +125,10 @@ export function toFormErrors(error: z.ZodError): FormState {
   }
   return { ok: false, message: "Revisa los campos marcados.", errors };
 }
+
+export const saleInput = z.object({
+  variantId: z.string().min(1, "Elige el producto y su formato").max(64),
+  qty: z.number({ error: "Ingresa la cantidad" }).int("Sin decimales").min(1, "Mínimo 1").max(10_000),
+  unitPrice: money,
+  note: z.string().trim().max(200, "Máximo 200 caracteres"),
+});

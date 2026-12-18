@@ -14,14 +14,14 @@ export async function Hero() {
       <div className="container-page relative grid items-center gap-12 py-16 md:grid-cols-2 md:py-24">
         <div className="space-y-6">
           <span className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-ink shadow-sm ring-1 ring-line">
-            <span className="size-2 animate-pulse rounded-full bg-mint" /> Nuevo en {site.city} · Despacho el mismo día
+            <span className="size-2 animate-pulse rounded-full bg-mint" /> Nuevo en {site.city} · {settings.delivery ? "Despacho el mismo día" : "Retiro en tienda"}
           </span>
           <h1 className="font-display text-5xl leading-[1.05] font-semibold text-ink sm:text-6xl">
             Todo lo que tu <span className="text-brand">regalón</span> necesita, a un mensaje de distancia
           </h1>
           <p className="max-w-lg text-lg text-ink-soft">
-            Alimento, snacks y accesorios para perros y gatos. Pídelo por WhatsApp y recíbelo en casa
-            o retíralo en tienda.
+            Alimento, snacks y accesorios para perros y gatos. Pídelo por WhatsApp y{" "}
+            {settings.delivery ? "recíbelo en casa o retíralo en tienda." : "retíralo en nuestra tienda."}
           </p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link href="/catalogo" className="btn-primary text-base">Ver productos →</Link>
@@ -45,8 +45,17 @@ export async function Hero() {
             <span className="text-[11rem] leading-none" aria-hidden>🐕‍🦺</span>
           </div>
           <div className="absolute -bottom-6 -left-6 rounded-2xl bg-white px-5 py-4 shadow-xl ring-1 ring-line">
-            <p className="text-xs text-ink-soft">Despacho gratis sobre</p>
-            <p className="font-display text-2xl font-semibold text-mint">{formatCLP(settings.freeShippingFrom)}</p>
+            {settings.delivery ? (
+              <>
+                <p className="text-xs text-ink-soft">Despacho gratis sobre</p>
+                <p className="font-display text-2xl font-semibold text-mint">{formatCLP(settings.freeShippingFrom)}</p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-ink-soft">Retiro en tienda</p>
+                <p className="font-display text-2xl font-semibold text-mint">Gratis</p>
+              </>
+            )}
           </div>
           <div className="absolute -top-4 -right-2 rotate-6 rounded-2xl bg-ink px-4 py-3 text-white shadow-xl">
             <p className="font-display text-lg">-10% 🎉</p>

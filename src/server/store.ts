@@ -110,8 +110,14 @@ export async function createProduct(product: Omit<Product, "slug">, baseSlug: st
   });
 }
 
-/** Actualiza datos y reemplaza los formatos (los ids existentes se conservan). */
-export async function updateProduct(product: Product) {
+/**
+ * Actualiza datos y reemplaza los formatos (los ids existentes se conservan).
+ *
+ * Stock: para los formatos que ya existían y vienen en `baseStocks` (el stock que mostraba el formulario
+ * al abrirse), se guarda stock_actual + (stock_del_formulario - base). Así, si mientras editabas se
+ * registró una venta, no se pierde: si no tocaste el stock queda el actual, y si sumaste 5 se suman 5.
+ */
+export async function updateProduct(product: Product, baseStocks = new Map<string, number>()) {
   await transaction(async (db) => {
     const { rowCount } = await db.query(
       `UPDATE products SET name=$2, brand=$3, species=$4, stage=$5, category=$6, description=$7, highlights=$8,
@@ -136,8 +142,21 @@ export async function updateProduct(product: Product) {
     );
     if (rowCount === 0) throw new Error("PRODUCT_NOT_FOUND");
 
+    // FOR UPDATE: una venta simultánea de este producto espera a que termine este guardado (o al revés).
+    const { rows: current } = await db.query<{ id: string; stock: number }>(
+      "SELECT id, stock FROM variants WHERE product_id = $1 FOR UPDATE",
+      [product.id],
+    );
+    const stockNow = new Map(current.map((r) => [r.id, r.stock]));
+    const variants = product.variants.map((v) => {
+      const now = stockNow.get(v.id);
+      const base = baseStocks.get(v.id);
+      if (now === undefined || base === undefined) return v;
+      return { ...v, stock: Math.max(0, now + (v.stock - base)) };
+    });
+
     await db.query("DELETE FROM variants WHERE product_id = $1", [product.id]);
-    await insertVariants(db, product.id, product.variants);
+    await insertVariants(db, product.id, variants);
   });
 }
 
@@ -151,9 +170,13 @@ export async function toggleProductActive(id: string) {
   await (await getDb()).query("UPDATE products SET active = NOT active, updated_at = now() WHERE id = $1", [id]);
 }
 
-export async function setVariantStock(variantId: string, stock: number) {
-  const { rowCount } = await (await getDb()).query("UPDATE variants SET stock = $1 WHERE id = $2", [stock, variantId]);
-  return (rowCount ?? 0) > 0;
+/** Suma (o resta) unidades al stock, sin bajar de 0. Devuelve el stock final, o undefined si el formato no existe. */
+export async function adjustVariantStock(variantId: string, delta: number): Promise<number | undefined> {
+  const { rows } = await (await getDb()).query<{ stock: number }>(
+    "UPDATE variants SET stock = GREATEST(0, stock + $2) WHERE id = $1 RETURNING stock",
+    [variantId, delta],
+  );
+  return rows[0]?.stock;
 }
 
 /* ───────────── Colecciones ───────────── */
@@ -338,4 +361,121 @@ export async function readSettings(): Promise<Settings> {
 
 export async function saveSettings(settings: Settings) {
   await transaction((db) => writeSettingsRows(db, settings));
+}
+
+/* ───────────── Ventas ───────────── */
+
+export type Sale = {
+  id: string;
+  productId: string;
+  variantId: string;
+  productName: string;
+  variantLabel: string;
+  qty: number;
+  unitPrice: number;
+  note: string;
+  createdAt: string;
+};
+
+type SaleRow = {
+  id: string;
+  product_id: string;
+  variant_id: string;
+  product_name: string;
+  variant_label: string;
+  qty: number;
+  unit_price: number;
+  note: string;
+  created_at: Date;
+};
+
+const toSale = (r: SaleRow): Sale => ({
+  id: r.id,
+  productId: r.product_id,
+  variantId: r.variant_id,
+  productName: r.product_name,
+  variantLabel: r.variant_label,
+  qty: r.qty,
+  unitPrice: r.unit_price,
+  note: r.note,
+  createdAt: r.created_at.toISOString(),
+});
+
+/** Error de venta con un código que el panel traduce a un mensaje. */
+export class SaleError extends Error {
+  constructor(
+    public code: "VARIANT_NOT_FOUND" | "INSUFFICIENT_STOCK",
+    public stock = 0,
+  ) {
+    super(code);
+  }
+}
+
+/**
+ * Registra una venta y descuenta el stock en la misma transacción.
+ * El descuento es condicional (stock >= qty): dos ventas simultáneas nunca dejan stock negativo.
+ */
+export async function registerSale(sale: { id: string; variantId: string; qty: number; unitPrice: number; note: string }) {
+  return transaction(async (db) => {
+    const { rows } = await db.query<{ product_id: string; label: string; brand: string; name: string; stock: number }>(
+      `UPDATE variants v SET stock = v.stock - $2
+       FROM products p
+       WHERE v.id = $1 AND p.id = v.product_id AND v.stock >= $2
+       RETURNING v.product_id, v.label, p.brand, p.name, v.stock`,
+      [sale.variantId, sale.qty],
+    );
+    const updated = rows[0];
+    if (!updated) {
+      const { rows: current } = await db.query<{ stock: number }>("SELECT stock FROM variants WHERE id = $1", [sale.variantId]);
+      if (!current[0]) throw new SaleError("VARIANT_NOT_FOUND");
+      throw new SaleError("INSUFFICIENT_STOCK", current[0].stock);
+    }
+    await db.query(
+      `INSERT INTO sales (id, product_id, variant_id, product_name, variant_label, qty, unit_price, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [sale.id, updated.product_id, sale.variantId, `${updated.brand} ${updated.name}`, updated.label, sale.qty, sale.unitPrice, sale.note],
+    );
+    return { remaining: updated.stock };
+  });
+}
+
+/**
+ * Anula una venta: la borra del historial y devuelve las unidades al stock.
+ * Si el formato ya no existe (producto eliminado o formato quitado), solo se borra la venta.
+ */
+export async function voidSale(id: string) {
+  return transaction(async (db) => {
+    const { rows } = await db.query<{ variant_id: string; qty: number }>("DELETE FROM sales WHERE id = $1 RETURNING variant_id, qty", [id]);
+    if (!rows[0]) return { found: false, restocked: false };
+    const { rowCount } = await db.query("UPDATE variants SET stock = stock + $2 WHERE id = $1", [rows[0].variant_id, rows[0].qty]);
+    return { found: true, restocked: (rowCount ?? 0) > 0 };
+  });
+}
+
+export async function listSales(limit = 100): Promise<Sale[]> {
+  const { rows } = await (await getDb()).query<SaleRow>("SELECT * FROM sales ORDER BY created_at DESC LIMIT $1", [limit]);
+  return rows.map(toSale);
+}
+
+export type SalesSummary = { today: { total: number; units: number; count: number }; month: { total: number; units: number; count: number } };
+
+/** Totales de hoy y del mes en curso, según la hora de Chile. */
+export async function salesSummary(): Promise<SalesSummary> {
+  const { rows } = await (await getDb()).query<{ period: "today" | "month"; total: number; units: number; count: number }>(
+    `WITH bounds AS (
+       SELECT date_trunc('day', now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago' AS day_start,
+              date_trunc('month', now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago' AS month_start
+     )
+     SELECT p.period,
+            COALESCE(SUM(s.qty * s.unit_price), 0)::int AS total,
+            COALESCE(SUM(s.qty), 0)::int AS units,
+            COUNT(s.id)::int AS count
+     FROM bounds b
+     CROSS JOIN (VALUES ('today'), ('month')) AS p(period)
+     LEFT JOIN sales s ON s.created_at >= CASE p.period WHEN 'today' THEN b.day_start ELSE b.month_start END
+     GROUP BY p.period`,
+  );
+  const empty = { total: 0, units: 0, count: 0 };
+  const by = Object.fromEntries(rows.map((r) => [r.period, { total: r.total, units: r.units, count: r.count }]));
+  return { today: by.today ?? empty, month: by.month ?? empty };
 }

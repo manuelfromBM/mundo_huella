@@ -314,6 +314,7 @@ export const seedSettings: Settings = {
     "⚡ Pedidos antes de las 14:00 llegan el mismo día",
     "💬 Pide fácil y rápido por WhatsApp",
   ],
+  delivery: false,
   freeShippingFrom: 35000,
   pickup: { name: "Retiro en tienda", eta: "Listo en 1 hora hábil" },
   shippingZones: [

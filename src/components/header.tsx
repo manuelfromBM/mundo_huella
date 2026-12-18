@@ -4,16 +4,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Logo } from "@/components/logo";
+import { useCatalog } from "@/components/catalog-provider";
 
-export const nav = [
+const navItems = (delivery: boolean) => [
   { href: "/", label: "Inicio" },
   { href: "/catalogo", label: "Productos" },
-  { href: "/despacho", label: "Despacho y retiro" },
+  { href: "/despacho", label: delivery ? "Despacho y retiro" : "Retiro en tienda" },
   { href: "/nosotros", label: "Nosotros" },
   { href: "/contacto", label: "Contacto" },
 ];
 
 export function Header() {
+  const { settings } = useCatalog();
+  const nav = navItems(settings.delivery);
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -23,8 +26,8 @@ export function Header() {
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
           {/* usePathname es dato de la URL: va en Suspense para no bloquear páginas renderizadas a pedido. */}
-          <Suspense fallback={<NavLinks pathname={null} />}>
-            <ActiveNavLinks />
+          <Suspense fallback={<NavLinks nav={nav} pathname={null} />}>
+            <ActiveNavLinks nav={nav} />
           </Suspense>
         </nav>
 
@@ -59,11 +62,13 @@ export function Header() {
   );
 }
 
-function ActiveNavLinks() {
-  return <NavLinks pathname={usePathname()} />;
+type NavItem = { href: string; label: string };
+
+function ActiveNavLinks({ nav }: { nav: NavItem[] }) {
+  return <NavLinks nav={nav} pathname={usePathname()} />;
 }
 
-function NavLinks({ pathname }: { pathname: string | null }) {
+function NavLinks({ nav, pathname }: { nav: NavItem[]; pathname: string | null }) {
   return nav.map((item) => {
     const active = pathname !== null && (item.href === "/" ? pathname === "/" : pathname.startsWith(item.href));
     return (

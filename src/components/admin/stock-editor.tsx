@@ -14,7 +14,8 @@ export function StockEditor({ variantId, stock }: { variantId: string; stock: nu
     const n = Number(value);
     if (!Number.isInteger(n) || n < 0) return setStatus("error");
     startTransition(async () => {
-      const res = await updateStockAction(variantId, n);
+      const res = await updateStockAction(variantId, n, stock);
+      if (res.ok) setValue(String(res.stock));
       setStatus(res.ok ? "saved" : "error");
     });
   };

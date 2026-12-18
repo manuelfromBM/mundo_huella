@@ -99,6 +99,26 @@ const migrations: ((db: PoolClient) => Promise<void>)[] = [
     await insertProducts(db, seedProducts);
     await writeSettingsRows(db, seedSettings);
   },
+
+  // v2: ventas registradas a mano desde el panel (descuentan stock).
+  async (db) => {
+    await db.query(`
+      -- Sin FK a variants/products: al editar un producto sus formatos se reinsertan, y si el producto
+      -- se elimina la venta igual debe quedar en el historial. Por eso se guarda una copia de los nombres.
+      CREATE TABLE sales (
+        id            TEXT PRIMARY KEY,
+        product_id    TEXT NOT NULL,
+        variant_id    TEXT NOT NULL,
+        product_name  TEXT NOT NULL,
+        variant_label TEXT NOT NULL,
+        qty           INTEGER NOT NULL CHECK (qty > 0),
+        unit_price    INTEGER NOT NULL CHECK (unit_price >= 0),
+        note          TEXT NOT NULL DEFAULT '',
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX sales_created_at ON sales(created_at DESC);
+    `);
+  },
 ];
 
 export async function insertProducts(db: Queryable, products: Product[], startPosition = 0) {
@@ -197,16 +217,17 @@ function open() {
 // Un solo pool por proceso (también sobrevive al hot reload en desarrollo).
 // OJO: aquí NO se guardan promesas. Las funciones "use cache" no pueden esperar una promesa
 // creada fuera de su propio ámbito (Next lo marca como error), así que guardamos el Pool
-// (objeto síncrono) y un booleano. Si varias llamadas llegan antes de terminar la primera
+// (objeto síncrono) y cuántas migraciones se aplicaron (así, si se agrega una nueva con el
+// servidor de desarrollo andando, corre sin reiniciar). Si varias llamadas llegan antes de terminar la primera
 // migración, cada una corre migrate() por su cuenta: el advisory lock las serializa y,
 // como ya ven la versión aplicada, las siguientes no hacen nada.
-const globalForDb = globalThis as unknown as { __mhPool?: Pool; __mhMigrated?: boolean };
+const globalForDb = globalThis as unknown as { __mhPool?: Pool; __mhMigrated?: number | boolean };
 
 export async function getDb(): Promise<Pool> {
   const pool = (globalForDb.__mhPool ??= open());
-  if (!globalForDb.__mhMigrated) {
+  if (globalForDb.__mhMigrated !== migrations.length) {
     await migrate(pool);
-    globalForDb.__mhMigrated = true;
+    globalForDb.__mhMigrated = migrations.length;
   }
   return pool;
 }

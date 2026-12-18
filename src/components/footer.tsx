@@ -31,7 +31,7 @@ export function Footer({ settings }: { settings: Settings }) {
         <div>
           <h3 className="mb-4 font-display text-lg text-white">Ayuda</h3>
           <ul className="space-y-2 text-sm">
-            <li><Link href="/despacho" className="hover:text-white">Despacho y retiro</Link></li>
+            <li><Link href="/despacho" className="hover:text-white">{settings.delivery ? "Despacho y retiro" : "Retiro en tienda"}</Link></li>
             <li><Link href="/despacho#pagos" className="hover:text-white">Medios de pago</Link></li>
             <li><Link href="/#preguntas" className="hover:text-white">Preguntas frecuentes</Link></li>
             <li><Link href="/contacto" className="hover:text-white">Contacto</Link></li>

@@ -5,11 +5,13 @@ import { formatCLP } from "@/lib/format";
 const buildFaqs = (settings: Settings) => [
   {
     q: "¿Cómo hago un pedido?",
-    a: "Elige el producto y su formato, y presiona “Pedir por WhatsApp”. Nos llega tu mensaje, te confirmamos stock y coordinamos despacho o retiro al tiro.",
+    a: `Elige el producto y su formato, y presiona “Pedir por WhatsApp”. Nos llega tu mensaje, te confirmamos stock y coordinamos ${settings.delivery ? "despacho o retiro" : "el retiro"} al tiro.`,
   },
   {
     q: "¿Hacen despacho a domicilio?",
-    a: `Sí, en Melipilla y comunas cercanas. Pedidos antes de las 14:00 en Melipilla urbano llegan el mismo día. Despacho gratis sobre ${formatCLP(settings.freeShippingFrom)}.`,
+    a: settings.delivery
+      ? `Sí, en Melipilla y comunas cercanas. Pedidos antes de las 14:00 en Melipilla urbano llegan el mismo día. Despacho gratis sobre ${formatCLP(settings.freeShippingFrom)}.`
+      : `Por ahora no: los pedidos se retiran en nuestra tienda en ${settings.address}. ¡Muy pronto tendremos despacho!`,
   },
   {
     q: "¿Qué medios de pago aceptan?",
@@ -17,7 +19,7 @@ const buildFaqs = (settings: Settings) => [
   },
   {
     q: "¿Puedo retirar en tienda?",
-    a: `¡Claro! Avísanos por WhatsApp que lo retiras y tu pedido estará listo en aproximadamente 1 hora hábil en ${settings.address}.`,
+    a: `¡Claro! Avísanos por WhatsApp que lo retiras y tu pedido estará listo en aproximadamente 1 hora hábil en ${settings.address}. Es gratis.`,
   },
   {
     q: "No sé qué alimento elegir, ¿me ayudan?",

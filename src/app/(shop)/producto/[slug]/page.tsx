@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { categories, minPrice, speciesList, stages } from "@/data/catalog";
 import { site } from "@/data/settings";
-import { getShopProduct, getShopProducts } from "@/server/queries";
+import { getSettings, getShopProduct, getShopProducts } from "@/server/queries";
 import { ProductVisual } from "@/components/product/product-visual";
 import { ProductBuyBox } from "@/components/product/product-buy-box";
 import { ProductCard } from "@/components/product/product-card";
@@ -55,7 +55,7 @@ function ProductSkeleton() {
 
 async function ProductDetails({ params }: { params: PageProps<"/producto/[slug]">["params"] }) {
   const { slug } = await params;
-  const [product, products] = await Promise.all([getShopProduct(slug), getShopProducts()]);
+  const [product, products, settings] = await Promise.all([getShopProduct(slug), getShopProducts(), getSettings()]);
   if (!product) notFound();
 
   const category = categories.find((c) => c.id === product.category);
@@ -117,8 +117,12 @@ async function ProductDetails({ params }: { params: PageProps<"/producto/[slug]"
           <ProductBuyBox product={product} />
 
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-2xl bg-white p-4 ring-1 ring-line">🚚 <strong>Despacho hoy</strong><br /><span className="text-ink-soft">pidiendo antes de 14:00</span></div>
-            <div className="rounded-2xl bg-white p-4 ring-1 ring-line">🏪 <strong>Retiro gratis</strong><br /><span className="text-ink-soft">listo en 1 hora</span></div>
+            {settings.delivery ? (
+              <div className="rounded-2xl bg-white p-4 ring-1 ring-line">🚚 <strong>Despacho hoy</strong><br /><span className="text-ink-soft">pidiendo antes de 14:00</span></div>
+            ) : (
+              <div className="rounded-2xl bg-white p-4 ring-1 ring-line">💬 <strong>Pide por WhatsApp</strong><br /><span className="text-ink-soft">te confirmamos al tiro</span></div>
+            )}
+            <div className="rounded-2xl bg-white p-4 ring-1 ring-line">🏪 <strong>Retiro gratis</strong><br /><span className="text-ink-soft">{settings.pickup.eta}</span></div>
           </div>
         </div>
       </div>

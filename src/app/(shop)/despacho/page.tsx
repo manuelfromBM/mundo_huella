@@ -3,23 +3,38 @@ import { PICKUP_ID, site } from "@/data/settings";
 import { getSettings } from "@/server/queries";
 import { formatCLP } from "@/lib/format";
 
-export const metadata: Metadata = {
-  title: "Despacho, retiro y pagos",
-  description: `Despacho de alimento para mascotas en ${site.city} y alrededores. Retiro en tienda gratis. Pago por transferencia.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { delivery } = await getSettings();
+  return delivery
+    ? {
+        title: "Despacho, retiro y pagos",
+        description: `Despacho de alimento para mascotas en ${site.city} y alrededores. Retiro en tienda gratis. Pago por transferencia.`,
+      }
+    : {
+        title: "Retiro en tienda y pagos",
+        description: `Retira gratis tu pedido de alimento para mascotas en nuestra tienda de ${site.city}. Pago por transferencia o efectivo.`,
+      };
+}
 
 export default async function DespachoPage() {
   const settings = await getSettings();
-  const options = [{ id: PICKUP_ID, ...settings.pickup, price: 0 }, ...settings.shippingZones];
+  const options = [{ id: PICKUP_ID, ...settings.pickup, price: 0 }, ...(settings.delivery ? settings.shippingZones : [])];
   return (
     <div className="container-page space-y-16 py-12">
       <header>
         <p className="eyebrow">Entregas</p>
-        <h1 className="h-section mt-2">Despacho y retiro</h1>
-        <p className="mt-4 max-w-2xl text-ink-soft">
-          Despacho gratis por compras sobre <strong className="text-ink">{formatCLP(settings.freeShippingFrom)}</strong> en zonas seleccionadas.
-          Pedidos confirmados antes de las 14:00 se entregan el mismo día.
-        </p>
+        <h1 className="h-section mt-2">{settings.delivery ? "Despacho y retiro" : "Retiro en tienda"}</h1>
+        {settings.delivery ? (
+          <p className="mt-4 max-w-2xl text-ink-soft">
+            Despacho gratis por compras sobre <strong className="text-ink">{formatCLP(settings.freeShippingFrom)}</strong> en zonas seleccionadas.
+            Pedidos confirmados antes de las 14:00 se entregan el mismo día.
+          </p>
+        ) : (
+          <p className="mt-4 max-w-2xl text-ink-soft">
+            Por ahora todos los pedidos se retiran en nuestra tienda, <strong className="text-ink">sin costo</strong>, en {settings.address}.
+            Muy pronto tendremos despacho a domicilio.
+          </p>
+        )}
       </header>
 
       <section className="grid gap-4 md:grid-cols-2">
@@ -45,7 +60,7 @@ export default async function DespachoPage() {
           <div className="card p-6">
             <p className="text-3xl">💵</p>
             <h3 className="mt-3 font-display text-xl font-semibold">Efectivo</h3>
-            <p className="mt-2 text-sm text-ink-soft">Al retirar en tienda o al recibir tu despacho.</p>
+            <p className="mt-2 text-sm text-ink-soft">{settings.delivery ? "Al retirar en tienda o al recibir tu despacho." : "Al retirar en tienda."}</p>
           </div>
           <div className="card relative p-6">
             <span className="absolute top-4 right-4 rounded-full bg-sun px-3 py-1 text-[11px] font-bold">Próximamente</span>

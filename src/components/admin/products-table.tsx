@@ -103,6 +103,9 @@ export function ProductsTable({ products }: { products: Product[] }) {
                     </button>
                   </td>
                   <td className="p-4 text-right whitespace-nowrap">
+                    {stock > 0 && (
+                      <Link href={`/admin/ventas?producto=${p.id}`} className="mr-4 font-bold text-mint hover:underline">Vender</Link>
+                    )}
                     <Link href={`/admin/productos/${p.id}`} className="font-bold text-brand hover:underline">Editar</Link>
                     <button
                       type="button"
